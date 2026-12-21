@@ -55,7 +55,11 @@ export const libraryEntry = z.object({
   id: z.string(),
   source: z.string(),
   claimed_at: z.string(),
-  listing,
+  // The public listing, or only what identifies it while an edit awaits review
+  // or after a takedown: owners never see unreviewed or removed content.
+  listing: listing
+    .partial()
+    .required({ id: true, type: true, slug: true, origin: true, seller: true }),
   latest_version: z
     .object({ id: z.string(), semver: z.string(), sha256: sha256Hex, created_at: z.string() })
     .nullable(),

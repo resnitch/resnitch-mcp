@@ -125,7 +125,21 @@ describe("check_updates", () => {
           },
         }),
       ],
-      [libraryEntry({ id: "e-pending", latest_version: null, install: null })],
+      // Taken down: the API shows only what identifies the listing.
+      [
+        libraryEntry({
+          id: "e-pending",
+          listing: {
+            id: "l1",
+            type: "skill",
+            slug: "pending",
+            origin: "seller",
+            seller: { handle: "alice" },
+          },
+          latest_version: null,
+          install: null,
+        }),
+      ],
     ];
     const fake = new FakeApi().on("GET", /^\/api\/v1\/library$/, (request) => {
       const offset = Number(new URL(request.url).searchParams.get("offset"));
