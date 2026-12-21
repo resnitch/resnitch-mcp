@@ -87,6 +87,8 @@ describe("the bin over stdio", () => {
       "install",
       "update",
       "uninstall",
+      "my_library",
+      "claim",
     ]);
   });
 
@@ -125,6 +127,10 @@ describe("the bin over stdio", () => {
     expect((await skill()).toString()).toContain("v2");
     expect(await call("check_updates")).toMatchObject({ updates: [{ status: "up_to_date" }] });
 
+    expect(await call("my_library")).toMatchObject({
+      results: [{ slug: "code-review", latest: "1.1.0" }],
+    });
+    expect(await call("claim", ref)).toMatchObject({ entry: { slug: "code-review" } });
     expect(await call("uninstall", ref)).toEqual({ removed: path });
     await expect(skill()).rejects.toThrow(/ENOENT/);
     expect(await call("list_installed")).toEqual({ installs: [] });

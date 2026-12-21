@@ -13,6 +13,8 @@ It is not published yet. It will be published to npm as `@resnitch/mcp` and run 
 - `install` (`library:read`, and `library:write` to add a free listing to the library): installs a listing for one client, at `user` scope (every project) or `project` scope (`project_dir`, by default the folder the agent started the server in). Free listings are claimed first; paid ones must already be in the library. A skill with an approved version is downloaded, checked against its sha256, unpacked in memory with path, type and size checks, and written into the client's skills folder in one rename. A curated listing returns its upstream source and install facts, checked first the way the API checks them (plus the repository, ref, tree SHA and paths), and nothing is downloaded. `dry_run` answers from the library and the local files only: nothing is downloaded, claimed or written.
 - `update` (`library:read`): replaces an installed skill with the newest approved version, after the user said yes.
 - `uninstall` (no token): removes a skill this server installed.
+- `my_library` (`library:read`): the listings in the user's library, claimed or bought, with the newest approved version of each. Filters `q`, `type`, `origin`, `sort`, `limit` and `offset`.
+- `claim` (`library:write`): adds a free listing to the library without installing it. Buying is not available in the agent.
 
 `install`, `update` and `uninstall` never write over or delete a file the server did not install: they stop when the folder exists without a manifest record, or when a file in it was added, edited or removed since the install, also while a download runs. Project installs refuse a symlinked folder between `project_dir` and the skills folder; a symlinked user skills folder is followed, and results give the real path. New and old versions are staged in `.resnitch-staging-*` and `.resnitch-old-*` folders next to the skills folder (for example in `~/.claude`), never inside it. At start the server removes the ones a crashed server left: only folders with its marker, at least an hour old, whose server process is gone. Each client's manifest is changed under a lock file, so several agents can install at once. The client is the one running the server (from the name it sends when it connects); pass `client` when it cannot be told. Only skills are installed from zips for now; seller plugins and MCP packages follow later.
 
@@ -34,7 +36,7 @@ Listing text is written by sellers or upstream authors. Every result that carrie
 | `RESNITCH_TOKEN`   | none                       | A personal access token (`rsn_pat_...`) from your Resnitch account. Catalog search works without it. |
 | `RESNITCH_API_URL` | `https://api.resnitch.com` | The API to talk to. Only `https` is accepted, except for `localhost` and loopback addresses.         |
 
-Create the token in your Resnitch account settings and give it only the scopes you need.
+Create the token in your Resnitch account settings and give it only the scopes you need: `library:read` to list the library, check for updates and install what is in it, and `library:write` as well to let the agent add free listings. The token is sent only to `RESNITCH_API_URL`, never to download URLs.
 
 ## Add it to your agent
 
