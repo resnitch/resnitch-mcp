@@ -10,10 +10,9 @@ updates:
     # Wait a week after a release, so a compromised or broken version is caught first.
     cooldown:
       default-days: 7
-    # Every dependency is bundled into the published bin, so a bump changes what
-    # users run: fix, not chore, so it ships in the next release.
     commit-message:
       prefix: fix
+      prefix-development: chore
       include: scope
     groups:
       npm:

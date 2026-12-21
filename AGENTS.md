@@ -39,7 +39,7 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 ## Dependencies
 
-The bin bundles every dependency, so they are all `devDependencies` and the published package installs nothing else. Add a dependency only with a stated reason in the PR (what it does, its license and maintenance, and why a few lines of our own code would not do).
+Runtime `dependencies` are kept to the MCP SDK and zod. Add one only with a stated reason in the PR (what it does, its license and maintenance, and why a few lines of our own code would not do), and list it in `deps.onlyImport` in `tsdown.config.ts`; the build refuses imports of any other package. Tools go in `devDependencies`.
 
 ## Git
 

@@ -74,7 +74,7 @@ Requires Node.js 26 (see `.node-version`) and pnpm at the version pinned in `pac
 | Build `dist/index.mjs`       | `pnpm build`          |
 | Every CI check locally       | `scripts/ci-local.sh` |
 
-`pnpm build` writes one ESM file with every dependency bundled, so the published package has no runtime dependencies to install. Dependencies are therefore all `devDependencies`; the build fails if the output imports anything but Node.js built-ins.
+`pnpm build` writes our code to one ESM file, `dist/index.mjs`. The runtime dependencies (`@modelcontextprotocol/server` and `zod`) stay external and are installed by npm; the build fails if the output imports any other package or bundles anything from `node_modules`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [AGENTS.md](AGENTS.md) for the code rules.
 
