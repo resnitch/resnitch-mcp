@@ -1,0 +1,101 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import * as z from "zod";
+import type { Api, LibraryEntry } from "../api.ts";
+import { type ClientId, clientId, clientIds } from "../clients.ts";
+import { type InstallRecord, readManifest } from "../manifest.ts";
+import { json } from "../result.ts";
+
+const clientInput = z.object({
+  client: clientId.optional().describe("One client's installs; all clients when omitted"),
+});
+
+type Installed = InstallRecord & { client: ClientId };
+
+export async function installedFor(
+  home: string,
+  client: ClientId | undefined,
+): Promise<Installed[]> {
+  const clients = client === undefined ? clientIds : [client];
+  const lists = await Promise.all(
+    clients.map(async (id) =>
+      (await readManifest(home, id)).map((record) => ({ ...record, client: id })),
+    ),
+  );
+  return lists.flat();
+}
+
+export function registerInstalledTools(server: McpServer, api: Api, home: string): void {
+  server.registerTool(
+    "list_installed",
+    {
+      title: "List installed Resnitch items",
+      description:
+        "List what this server installed, per client: listing, version, sha256, scope and folder. Reads the local manifests only.",
+      inputSchema: clientInput,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ client }) => {
+      const installs = await installedFor(home, client);
+      return json({
+        installs: installs.map((record) => ({
+          client: record.client,
+          handle: record.handle,
+          slug: record.slug,
+          type: record.type,
+          semver: record.semver,
+          sha256: record.sha256,
+          scope: record.scope,
+          path: record.path,
+          files: Object.keys(record.files).length,
+          installed_at: record.installed_at,
+        })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "check_updates",
+    {
+      title: "Check installed Resnitch items for updates",
+      description:
+        "Compare installed items with the newest approved version in the user's library. Reports updates; installs nothing. Needs RESNITCH_TOKEN with library:read.",
+      inputSchema: clientInput,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ client }) => {
+      const installs = await installedFor(home, client);
+      if (installs.length === 0) {
+        return json({ updates: [], note: "Nothing is installed through Resnitch." });
+      }
+      const library = new Map((await api.allLibrary()).map((entry) => [entry.id, entry]));
+      return json({
+        updates: installs.map((record) => ({
+          client: record.client,
+          handle: record.handle,
+          slug: record.slug,
+          installed: record.semver,
+          ...status(record, library.get(record.entry_id)),
+        })),
+        note: "Updates are never automatic. Show them to the user and run update only for those they confirm.",
+      });
+    },
+  );
+}
+
+function status(record: InstallRecord, entry: LibraryEntry | undefined) {
+  if (entry === undefined) {
+    return { status: "not_in_library" as const };
+  }
+  const latest = entry.latest_version;
+  if (latest === null) {
+    return { status: "no_approved_version" as const };
+  }
+  if (latest.id === record.version_id) {
+    return { status: "up_to_date" as const };
+  }
+  return {
+    status: "update_available" as const,
+    latest: latest.semver,
+    latest_sha256: latest.sha256,
+  };
+}

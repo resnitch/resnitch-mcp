@@ -19,16 +19,18 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 ## Layout
 
-| Path            | Holds                                                                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/index.ts`  | The bin: serves the server over stdio.                                                                                                                     |
-| `src/server.ts` | Builds the server and registers the tools.                                                                                                                 |
-| `src/config.ts` | Reads and checks the environment, once at startup.                                                                                                         |
-| `src/api.ts`    | The Resnitch API client and the zod schemas of its responses.                                                                                              |
-| `src/http.ts`   | Reads response bodies with a size cap.                                                                                                                     |
-| `src/tools/`    | One file per group of tools.                                                                                                                               |
-| `src/result.ts` | Tool result helpers and the untrusted-data notice.                                                                                                         |
-| `test/`         | Vitest tests. `fake-api.ts` is the fake API, `harness.ts` connects an SDK client to a server in memory, and `e2e.test.ts` starts the built bin over stdio. |
+| Path              | Holds                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`    | The bin: serves the server over stdio.                                                                                                                     |
+| `src/server.ts`   | Builds the server and registers the tools.                                                                                                                 |
+| `src/config.ts`   | Reads and checks the environment, once at startup.                                                                                                         |
+| `src/api.ts`      | The Resnitch API client and the zod schemas of its responses.                                                                                              |
+| `src/http.ts`     | Reads response bodies with a size cap.                                                                                                                     |
+| `src/tools/`      | One file per group of tools.                                                                                                                               |
+| `src/result.ts`   | Tool result helpers and the untrusted-data notice.                                                                                                         |
+| `src/clients.ts`  | The clients the server installs for.                                                                                                                       |
+| `src/manifest.ts` | The per-client manifest of installs in `~/.resnitch/manifests/`.                                                                                           |
+| `test/`           | Vitest tests. `fake-api.ts` is the fake API, `harness.ts` connects an SDK client to a server in memory, and `e2e.test.ts` starts the built bin over stdio. |
 
 ## Code rules
 

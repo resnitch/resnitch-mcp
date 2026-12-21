@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -16,15 +19,18 @@ const fake = new FakeApi()
 
 let api: Awaited<ReturnType<FakeApi["listen"]>>;
 let client: Client;
+// The server's home folder: manifests and user-scope installs go under it.
+let home: string;
 
 beforeAll(async () => {
+  home = await mkdtemp(join(tmpdir(), "resnitch-e2e-"));
   api = await fake.listen();
   client = new Client({ name: "e2e", version: "0.0.0" });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
       args: [bin],
-      env: { ...getDefaultEnvironment(), RESNITCH_API_URL: api.url },
+      env: { ...getDefaultEnvironment(), HOME: home, RESNITCH_API_URL: api.url },
     }),
   );
 });
@@ -32,13 +38,19 @@ beforeAll(async () => {
 afterAll(async () => {
   await client.close();
   await api.close();
+  await rm(home, { recursive: true, force: true });
 });
 
 describe("the bin over stdio", () => {
   it("identifies itself and lists its tools", async () => {
     expect(client.getServerVersion()).toMatchObject({ name: "resnitch", version: pkg.version });
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(["search_listings", "get_listing"]);
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "search_listings",
+      "get_listing",
+      "list_installed",
+      "check_updates",
+    ]);
   });
 
   it("searches and reads the catalog through the API", async () => {

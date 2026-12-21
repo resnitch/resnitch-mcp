@@ -11,10 +11,15 @@ export type Called = { isError: boolean; text: string; data: unknown };
 /** Connects an SDK client to a server whose API is the fake. */
 export async function connect(
   fake: FakeApi,
-  options: { token?: string; deps?: Partial<Deps> } = {},
+  options: { token?: string; home?: string; cwd?: string } = {},
 ) {
   const api = createApi({ apiUrl: "https://api.test", token: options.token, fetch: fake.fetch });
-  const server = createServer({ api, ...options.deps });
+  const deps: Deps = {
+    api,
+    home: options.home ?? "/nonexistent",
+    cwd: options.cwd ?? "/nonexistent",
+  };
+  const server = createServer(deps);
   const client = new Client({ name: "unit", version: "0.0.0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
