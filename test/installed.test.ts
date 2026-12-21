@@ -1,10 +1,21 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type InstallRecord, manifestPath, readManifest, writeManifest } from "../src/manifest.ts";
+import {
+  type InstallRecord,
+  lockTimes,
+  manifestPath,
+  readManifest,
+  updateManifest,
+} from "../src/manifest.ts";
 import { FakeApi, fail, libraryEntry, listMeta, ok, sha } from "./fake-api.ts";
 import { connect, testToken } from "./harness.ts";
+
+const execFileAsync = promisify(execFile);
 
 let home: string;
 let session: Awaited<ReturnType<typeof connect>> | undefined;
@@ -18,6 +29,12 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
+const write = (
+  dir: string,
+  client: "codex" | "cursor" | "claude-code",
+  installs: InstallRecord[],
+) => updateManifest(dir, client, () => installs);
+
 function record(overrides: Partial<InstallRecord> = {}): InstallRecord {
   return {
     handle: "alice",
@@ -30,7 +47,7 @@ function record(overrides: Partial<InstallRecord> = {}): InstallRecord {
     sha256: sha("a"),
     scope: "user",
     path: "/home/u/.claude/skills/code-review",
-    files: { "SKILL.md": sha("c") },
+    files: { "SKILL.md": { sha256: sha("c"), size: 10 } },
     installed_at: "2026-12-05T00:00:00Z",
     ...overrides,
   };
@@ -39,14 +56,14 @@ function record(overrides: Partial<InstallRecord> = {}): InstallRecord {
 describe("the manifest", () => {
   it("is empty before the first install, and round-trips with owner-only permissions", async () => {
     expect(await readManifest(home, "codex")).toEqual([]);
-    await writeManifest(home, "codex", [record()]);
+    await write(home, "codex", [record()]);
     expect(await readManifest(home, "codex")).toEqual([record()]);
     expect((await stat(manifestPath(home, "codex"))).mode & 0o777).toBe(0o600);
     expect(await readManifest(home, "cursor")).toEqual([]);
   });
 
   it("refuses a corrupt or foreign file instead of starting over", async () => {
-    await writeManifest(home, "codex", []);
+    await write(home, "codex", []);
     const path = manifestPath(home, "codex");
     for (const body of ["{not json", JSON.stringify({ version: 2, installs: [] })]) {
       await writeFile(path, body);
@@ -56,9 +73,53 @@ describe("the manifest", () => {
     }
   });
 
+  it("changes the records as they are when the lock is taken", async () => {
+    await write(home, "codex", [record()]);
+    await updateManifest(home, "codex", (installs) => [...installs, record({ slug: "b" })]);
+    expect((await readManifest(home, "codex")).map((r) => r.slug)).toEqual(["code-review", "b"]);
+  });
+
+  it("loses no record when two processes update it at once", async () => {
+    const writer = fileURLToPath(new URL("manifest-writer.ts", import.meta.url));
+    const run = (id: string) => execFileAsync(process.execPath, [writer, home, id, "25"]);
+    await Promise.all([run("a"), run("b")]);
+    const slugs = (await readManifest(home, "codex")).map((r) => r.slug);
+    expect(slugs).toHaveLength(50);
+    expect(new Set(slugs).size).toBe(50);
+    expect(await readdir(join(home, ".resnitch", "manifests"))).toEqual(["codex.json"]);
+  });
+
+  it("always releases the lock, takes over a stale one, and gives up on a held one", async () => {
+    const lockPath = `${manifestPath(home, "codex")}.lock`;
+    await expect(
+      updateManifest(home, "codex", () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    await expect(stat(lockPath)).rejects.toThrow(/ENOENT/);
+
+    await writeFile(lockPath, "");
+    const old = new Date(Date.now() - lockTimes.staleMs - 1000);
+    await utimes(lockPath, old, old);
+    await write(home, "codex", [record()]);
+    expect(await readManifest(home, "codex")).toHaveLength(1);
+
+    await writeFile(lockPath, "");
+    const wait = lockTimes.waitMs;
+    lockTimes.waitMs = 50;
+    try {
+      await expect(write(home, "codex", [])).rejects.toThrow(
+        "is held by another Resnitch MCP server",
+      );
+    } finally {
+      lockTimes.waitMs = wait;
+    }
+    expect(await readManifest(home, "codex")).toHaveLength(1);
+  });
+
   it("leaves no temporary file behind", async () => {
-    await writeManifest(home, "codex", [record()]);
-    await writeManifest(home, "codex", []);
+    await write(home, "codex", [record()]);
+    await write(home, "codex", []);
     const dir = join(home, ".resnitch", "manifests");
     expect(await readFile(join(dir, "codex.json"), "utf8")).toContain('"installs": []');
     expect(await readdir(dir)).toEqual(["codex.json"]);
@@ -67,8 +128,8 @@ describe("the manifest", () => {
 
 describe("list_installed", () => {
   it("lists every client's installs, or one client's", async () => {
-    await writeManifest(home, "claude-code", [record()]);
-    await writeManifest(home, "codex", [
+    await write(home, "claude-code", [record()]);
+    await write(home, "codex", [
       record({ slug: "lint", scope: "project", path: "/p/.agents/skills/lint" }),
     ]);
     session = await connect(new FakeApi(), { home });
@@ -88,7 +149,7 @@ describe("list_installed", () => {
   });
 
   it("reports a corrupt manifest", async () => {
-    await writeManifest(home, "cursor", []);
+    await write(home, "cursor", []);
     await writeFile(manifestPath(home, "cursor"), "garbage");
     session = await connect(new FakeApi(), { home });
     const result = await session.call("list_installed");
@@ -106,7 +167,7 @@ describe("check_updates", () => {
   });
 
   it("compares each install with the newest approved version, across library pages", async () => {
-    await writeManifest(home, "claude-code", [
+    await write(home, "claude-code", [
       record({ slug: "outdated" }),
       record({ slug: "current", entry_id: "e-current", version_id: "v-current" }),
       record({ slug: "pending", entry_id: "e-pending" }),
@@ -169,7 +230,7 @@ describe("check_updates", () => {
   });
 
   it("needs a token, the library:read scope, and an API with the library", async () => {
-    await writeManifest(home, "codex", [record()]);
+    await write(home, "codex", [record()]);
     session = await connect(new FakeApi(), { home });
     expect((await session.call("check_updates")).text).toContain("set RESNITCH_TOKEN");
     await session.close();

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import * as z from "zod";
 import { sha256Hex } from "./api.ts";
 import type { ClientId } from "./clients.ts";
@@ -22,11 +23,15 @@ export const installRecord = z.object({
   scope: z.enum(["user", "project"]),
   /** The folder the files were written to, absolute. */
   path: z.string(),
-  /** Each written file, by its path relative to `path`, and its sha256. */
-  files: z.record(z.string(), sha256Hex),
+  /** Each written file, by its path relative to `path`, with its sha256 and size. */
+  files: z.record(
+    z.string(),
+    z.object({ sha256: sha256Hex, size: z.number().int().nonnegative() }),
+  ),
   installed_at: z.string(),
 });
 export type InstallRecord = z.infer<typeof installRecord>;
+export type WrittenFiles = InstallRecord["files"];
 
 const manifestFile = z.object({ version: z.literal(1), installs: z.array(installRecord) });
 
@@ -61,14 +66,61 @@ export async function readManifest(home: string, client: ClientId): Promise<Inst
   return result.data.installs;
 }
 
-/** Replaces the manifest in one rename, so a crash never leaves half a file. */
-// ponytail: two server processes writing the same manifest at once can lose an
-// update (the last rename wins); add a lock file if agents ever run installs in parallel.
-export async function writeManifest(home: string, client: ClientId, installs: InstallRecord[]) {
+/**
+ * Changes the client's records under an exclusive lock: `change` gets the
+ * records as they are now and returns the new list, which replaces the
+ * manifest in one rename. Two server processes never lose each other's records.
+ */
+export async function updateManifest(
+  home: string,
+  client: ClientId,
+  change: (installs: InstallRecord[]) => InstallRecord[],
+): Promise<void> {
   const path = manifestPath(home, client);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temp = `${path}.${randomUUID()}.tmp`;
-  const body = `${JSON.stringify({ version: 1, installs }, null, 2)}\n`;
-  await writeFile(temp, body, { mode: 0o600, flag: "wx" });
-  await rename(temp, path);
+  const lockPath = `${path}.lock`;
+  await lock(lockPath);
+  try {
+    const installs = change(await readManifest(home, client));
+    const temp = `${path}.${randomUUID()}.tmp`;
+    const body = `${JSON.stringify({ version: 1, installs }, null, 2)}\n`;
+    await writeFile(temp, body, { mode: 0o600, flag: "wx" });
+    await rename(temp, path);
+  } finally {
+    await rm(lockPath, { force: true });
+  }
+}
+
+// A holder keeps the lock for one read and one write; a lock this old was left
+// by a process that died holding it.
+export const lockTimes = { staleMs: 10_000, waitMs: 15_000 };
+
+async function lock(path: string): Promise<void> {
+  const deadline = Date.now() + lockTimes.waitMs;
+  for (let delay = 5; ; delay = Math.min(delay * 2, 200)) {
+    try {
+      await (await open(path, "wx", 0o600)).close();
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
+    }
+    const since = await stat(path).then(
+      (s) => Date.now() - s.mtimeMs,
+      () => 0,
+    );
+    if (since > lockTimes.staleMs) {
+      // ponytail: two waiters that both find the same stale lock can race here
+      // (one may remove the lock the other just took); needs a dead holder plus
+      // two installs within the same few milliseconds.
+      await rm(path, { force: true });
+    } else if (Date.now() > deadline) {
+      throw new Error(
+        `${path} is held by another Resnitch MCP server. Try again; if no server is running, delete that file.`,
+      );
+    } else {
+      await sleep(delay);
+    }
+  }
 }
