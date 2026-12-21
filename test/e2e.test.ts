@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,9 +30,13 @@ let home: string;
 
 beforeAll(async () => {
   home = await mkdtemp(join(tmpdir(), "resnitch-e2e-"));
-  // What a crashed server leaves: a marked work folder, and one it did not make.
+  // What a crashed server leaves: a marked work folder two hours old, whose
+  // process is gone; and a folder with a lookalike name it did not make.
+  const marker = join(home, ".claude", leftover, ".resnitch-work");
   await mkdir(join(home, ".claude", leftover, "tree"), { recursive: true });
-  await writeFile(join(home, ".claude", leftover, ".resnitch-work"), "");
+  await writeFile(marker, JSON.stringify({ pid: spawnSync(process.execPath, ["-e", ""]).pid }));
+  const hoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  await utimes(marker, hoursAgo, hoursAgo);
   await writeFile(join(home, ".claude", leftover, "tree", "SKILL.md"), "half written");
   await mkdir(join(home, ".claude", foreign));
   api = await market.api.listen();
