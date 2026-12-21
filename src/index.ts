@@ -8,7 +8,7 @@ import { createServer } from "./server.ts";
 try {
   const config = loadConfig();
   const api = createApi({ apiUrl: config.apiUrl, token: config.token });
-  serveStdio(() => createServer({ api }), {
+  serveStdio(() => createServer({ api, home: config.home, cwd: config.cwd }), {
     onerror: (error) => {
       console.error(`resnitch-mcp: ${error.message}`);
     },

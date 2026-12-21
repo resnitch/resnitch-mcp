@@ -95,3 +95,26 @@ export function listing(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+export const sha = (char: string) => char.repeat(64);
+
+export function libraryEntry(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "0193f1a0-0000-7000-8000-0000000000e1",
+    source: "claim",
+    claimed_at: "2026-12-03T00:00:00Z",
+    listing: listing({ body_md: undefined }),
+    latest_version: {
+      id: "0193f1a0-0000-7000-8000-0000000000v2",
+      semver: "1.1.0",
+      sha256: sha("b"),
+      created_at: "2026-12-04T00:00:00Z",
+    },
+    install: {
+      kind: "artifact",
+      version_id: "0193f1a0-0000-7000-8000-0000000000v2",
+      sha256: sha("b"),
+    },
+    ...overrides,
+  };
+}
