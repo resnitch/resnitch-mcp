@@ -5,13 +5,14 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readManifest, updateManifest } from "../src/manifest.ts";
 import { ok } from "./fake-api.ts";
 import { connect, testToken } from "./harness.ts";
@@ -24,6 +25,12 @@ let market: Market;
 let session: Awaited<ReturnType<typeof connect>> | undefined;
 const skills = () => join(home, ".claude", "skills");
 const ref = { handle: "alice", slug: "code-review" };
+
+// Passes through, so a test can act between two reads the server makes.
+vi.mock(import("node:fs/promises"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, readFile: vi.fn(actual.readFile) as typeof actual.readFile };
+});
 
 beforeEach(async () => {
   home = await realpath(await mkdtemp(join(tmpdir(), "resnitch-safety-")));
@@ -104,6 +111,45 @@ describe("symlinks", () => {
     });
     expect(result.text).toContain(`${join(project, ".claude")} is a symlink`);
     expect(await readdir(join(home, "elsewhere"))).toEqual([]);
+  });
+
+  // Moves the project's .claude away and leaves a symlink to it in its place.
+  const linkAway = async (project: string) => {
+    await rename(join(project, ".claude"), join(project, "moved"));
+    await symlink(join(project, "moved"), join(project, ".claude"));
+  };
+  const installInProject = async () => {
+    const project = join(home, "project");
+    await mkdir(project);
+    const at = { ...ref, scope: "project", project_dir: project };
+    await (await open()).call("install", at);
+    const skill = await readFile(join(project, ".claude", "skills", "review", "SKILL.md"), "utf8");
+    return { project, at, skill };
+  };
+
+  it("checks the project path again right before an update writes", async () => {
+    const { project, at, skill } = await installInProject();
+    market.release("alice/code-review", "1.1.0", skillZip("review", "v2"));
+    market.onDownload = () => linkAway(project);
+    const result = await session?.call("update", at);
+    expect(result?.text).toContain(`${join(project, ".claude")} is a symlink`);
+    const moved = join(project, "moved", "skills", "review", "SKILL.md");
+    expect(await readFile(moved, "utf8")).toBe(skill);
+  });
+
+  it("checks the project path again right before an uninstall removes", async () => {
+    const { project, at, skill } = await installInProject();
+    const { readFile: read } =
+      await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    // The next read (the manifest) comes after the first check.
+    vi.mocked(readFile).mockImplementationOnce(async (...args: Parameters<typeof read>) => {
+      await linkAway(project);
+      return read(...args);
+    });
+    const result = await session?.call("uninstall", at);
+    expect(result?.text).toContain(`${join(project, ".claude")} is a symlink`);
+    const moved = join(project, "moved", "skills", "review", "SKILL.md");
+    expect(await readFile(moved, "utf8")).toBe(skill);
   });
 
   it("follows a symlinked user skills folder and reports where the files went", async () => {
