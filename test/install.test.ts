@@ -50,7 +50,8 @@ describe("install", () => {
       scope: "user",
       path,
     });
-    expect(record?.files).toEqual({ "SKILL.md": hash(await readFile(join(path, "SKILL.md"))) });
+    const body = await readFile(join(path, "SKILL.md"));
+    expect(record?.files).toEqual({ "SKILL.md": { sha256: hash(body), size: body.length } });
     // The token goes to the API, never to the download URL.
     const download = market.api.requests.find((r) => r.url.includes("/artifacts/"));
     expect(download?.headers.get("authorization")).toBeNull();
@@ -58,7 +59,7 @@ describe("install", () => {
     expect(claim?.headers.get("authorization")).toBe(`Bearer ${testToken}`);
   });
 
-  it("changes nothing on a dry run", async () => {
+  it("changes nothing and downloads nothing on a dry run", async () => {
     const plan = await (await open()).call("install", { ...ref, dry_run: true });
     expect(plan.data).toMatchObject({ dry_run: true, would_claim: true });
     expect(market.api.requests.some((r) => r.method === "POST")).toBe(false);
@@ -66,8 +67,13 @@ describe("install", () => {
     const second = await session?.call("install", { ...ref, dry_run: true });
     expect(second?.data).toMatchObject({
       dry_run: true,
-      would_install: { path: join(skills(), "review"), files: 1 },
+      would_install: {
+        skills_folder: skills(),
+        semver: "1.0.0",
+        sha256: market.sha("alice/code-review"),
+      },
     });
+    expect(market.api.requests.some((r) => /download|artifacts/.test(r.url))).toBe(false);
     await expect(readdir(home)).resolves.toEqual([]);
   });
 
@@ -140,8 +146,9 @@ describe("install", () => {
       kind: "skill",
       repo: "anthropics/skills",
       ref: "main",
-      tree_sha: "c82f",
+      tree_sha: "c82f".repeat(10),
       path: "skills/docx",
+      skill_paths: ["skills/docx"],
     };
     market.add(
       {
@@ -196,7 +203,11 @@ describe("update", () => {
       skillZip("review", "v2", [{ name: "docs/more.md", data: "x" }]),
     );
     const plan = await session?.call("update", { ...ref, dry_run: true });
-    expect(plan?.data).toMatchObject({ would_update: { from: "1.0.0", to: "1.1.0", files: 2 } });
+    const downloads = market.api.requests.length;
+    expect(plan?.data).toMatchObject({ would_update: { from: "1.0.0", to: "1.1.0" } });
+    expect(market.api.requests.slice(downloads).some((r) => /download|artifacts/.test(r.url))).toBe(
+      false,
+    );
     expect(await readFile(join(skills(), "review", "SKILL.md"), "utf8")).toContain("v1");
     const result = await session?.call("update", ref);
     expect(result?.data).toMatchObject({ updated: { from: "1.0.0", to: "1.1.0" } });
@@ -212,7 +223,7 @@ describe("update", () => {
     market.release("alice/code-review", "1.1.0", skillZip("review", "v2"));
     const result = await session?.call("update", ref);
     expect(result?.text).toContain(
-      "changed since they were installed: SKILL.md. Nothing was updated.",
+      'changed since they were installed: "SKILL.md". Nothing was changed.',
     );
     expect(await readFile(join(skills(), "review", "SKILL.md"), "utf8")).toBe("my edits");
     expect((await readManifest(home, "claude-code"))[0]?.semver).toBe("1.0.0");
@@ -251,7 +262,7 @@ describe("uninstall", () => {
     await (await open()).call("install", ref);
     await writeFile(join(skills(), "review", "notes.md"), "mine");
     const result = await session?.call("uninstall", ref);
-    expect(result?.text).toContain("notes.md. Nothing was removed.");
+    expect(result?.text).toContain('"notes.md". Nothing was changed.');
     expect(new Set(await readdir(join(skills(), "review")))).toEqual(
       new Set(["SKILL.md", "notes.md"]),
     );

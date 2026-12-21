@@ -1,20 +1,21 @@
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { type Api, ApiError } from "../api.ts";
-import { type ClientId, clientId, clientIds, detectClient, skillsFolder } from "../clients.ts";
-import { changedFiles, placeTree, removeTree, replaceTree } from "../files.ts";
+import { type ClientId, clientId, clientIds, detectClient } from "../clients.ts";
+import { changedFiles, describeChanges, placeTree, removeTree, replaceTree } from "../files.ts";
 import {
+  approvedVersion,
   clientName,
   exists,
   fetchVersion,
   installRecord,
-  modifiedError,
   paidError,
+  resolveRoot,
 } from "../installer.ts";
-import { readManifest, writeManifest } from "../manifest.ts";
+import { readManifest, updateManifest } from "../manifest.ts";
 import { json, untrusted } from "../result.ts";
-import { skillName, upstreamStep } from "../skill.ts";
+import { checkedHints, skillName, upstreamStep } from "../skill.ts";
 import { listingRef } from "./catalog.ts";
 import { installedFor } from "./installed.ts";
 
@@ -31,12 +32,18 @@ const target = {
     .string()
     .optional()
     .describe("Absolute project path for scope project; default: the server's folder"),
-  dry_run: z.boolean().default(false).describe("Report what would change, and change nothing"),
+  dry_run: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Report what would change from the library and local files only: nothing is downloaded or written",
+    ),
 };
 type Target = z.infer<z.ZodObject<typeof target>>;
+const dryRunNote = "Dry run: nothing was downloaded, claimed or written.";
 
 export function registerInstallTools(server: McpServer, api: Api, home: string, cwd: string): void {
-  // One change at a time, so two calls never race on a folder or the manifest.
+  // One change at a time in this process; the manifest lock covers other processes.
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
     const run = queue.then(work, work);
@@ -44,25 +51,24 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     return run;
   };
 
-  function where(args: Target, ctx: ServerContext) {
+  async function where(args: Target, ctx: ServerContext) {
     const client = args.client ?? detectClient(clientName(server, ctx));
     if (client === undefined) {
       throw new Error(
         `Cannot tell which agent this is. Pass client: one of ${clientIds.join(", ")}.`,
       );
     }
-    return { client, root: skillsFolder(client, args.scope, home, args.project_dir ?? cwd) };
+    return { client, ...(await resolveRoot(client, args.scope, home, args.project_dir ?? cwd)) };
   }
 
   async function findRecord(args: Target, client: ClientId, root: string) {
-    const records = await readManifest(home, client);
-    const record = records.find(
+    const record = (await readManifest(home, client)).find(
       (r) => r.handle === args.handle && r.slug === args.slug && dirname(r.path) === root,
     );
     if (record === undefined) {
       throw new Error(`${args.handle}/${args.slug} is not installed for ${client} in ${root}.`);
     }
-    return { records, record };
+    return record;
   }
 
   server.registerTool(
@@ -70,7 +76,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     {
       title: "Install a Resnitch listing",
       description:
-        "Install a listing for the user. Free listings are added to the library first. Skills are downloaded, checked against their sha256 and unpacked into the agent's skills folder; curated listings return their upstream source and install facts without downloading anything. Needs RESNITCH_TOKEN with library:read (and library:write to add free listings).",
+        "Install a listing for the user. Free listings are added to the library first. Skills are downloaded, checked against their sha256 and unpacked into the agent's skills folder; curated listings return their checked upstream source and install facts without downloading anything. A dry run answers from the library and downloads nothing. Needs RESNITCH_TOKEN with library:read (and library:write to add free listings).",
       inputSchema: z.object(target),
       annotations: {
         readOnlyHint: false,
@@ -81,7 +87,8 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     },
     (args, ctx) =>
       serial(async () => {
-        const { client, root } = where(args, ctx);
+        const { client, root, realRoot } = await where(args, ctx);
+        const ref = `${args.handle}/${args.slug}`;
         const installs = await installedFor(home, undefined);
         const same = installs.find(
           (r) =>
@@ -91,9 +98,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
             dirname(r.path) === root,
         );
         if (same !== undefined) {
-          throw new Error(
-            `${args.handle}/${args.slug} is already installed in ${same.path}. Use update.`,
-          );
+          throw new Error(`${ref} is already installed in ${same.path}. Use update.`);
         }
         let entry = (await api.allLibrary()).find(
           (e) => e.listing.seller.handle === args.handle && e.listing.slug === args.slug,
@@ -102,14 +107,20 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         if (entry === undefined) {
           const listing = await api.getListing(args.handle, args.slug);
           if (listing.price_idr > 0) {
-            throw paidError(`${args.handle}/${args.slug}`);
+            throw paidError(ref);
           }
           if (args.dry_run) {
-            return json({ dry_run: true, would_claim: true, client, skills_folder: root });
+            return json({
+              dry_run: true,
+              would_claim: true,
+              client,
+              skills_folder: root,
+              note: dryRunNote,
+            });
           }
           entry = await api.claim(args.handle, args.slug).catch((error: unknown) => {
             throw error instanceof ApiError && error.code === "purchase_required"
-              ? paidError(`${args.handle}/${args.slug}`)
+              ? paidError(ref)
               : error;
           });
           claimed = true;
@@ -121,9 +132,24 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
             kind: "upstream",
             type: entry.listing.type,
             source_url: entry.install.source_url,
-            hints: entry.install.hints ?? {},
+            hints: checkedHints(ref, entry.install.hints),
             skills_folder: entry.listing.type === "skill" ? root : undefined,
             next_step: upstreamStep(entry.listing.type),
+          });
+        }
+        const version = approvedVersion(entry);
+        if (args.dry_run) {
+          return json({
+            dry_run: true,
+            claimed,
+            would_install: {
+              client,
+              skills_folder: root,
+              real_skills_folder: realRoot,
+              semver: entry.latest_version?.semver ?? null,
+              sha256: version.sha256,
+            },
+            note: `${dryRunNote} The folder is named after the skill's SKILL.md.`,
           });
         }
         const got = await fetchVersion(api, entry);
@@ -137,29 +163,24 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         if (await exists(path)) {
           throw new Error(`${path} exists and was not installed by Resnitch; nothing was changed.`);
         }
-        const summary = {
-          client,
-          path,
-          semver: got.link.semver,
-          sha256: got.link.sha256,
-          files: got.files.size,
-        };
-        if (args.dry_run) {
-          return json({ dry_run: true, claimed, would_install: summary });
-        }
-        const hashes = await placeTree(path, got.files);
+        const written = await placeTree(path, got.files);
         try {
-          await writeManifest(home, client, [
-            ...(await readManifest(home, client)),
-            installRecord(entry, got, { scope: args.scope, path }, hashes),
-          ]);
+          const record = installRecord(entry, got, { scope: args.scope, path }, written);
+          await updateManifest(home, client, (records) => [...records, record]);
         } catch (error) {
-          await removeTree(path);
+          await removeTree(path, written);
           throw error;
         }
         return json({
           claimed,
-          installed: summary,
+          installed: {
+            client,
+            path,
+            real_path: join(realRoot, basename(path)),
+            semver: got.link.semver,
+            sha256: got.link.sha256,
+            files: got.files.size,
+          },
           note: "Reload the agent if it does not list the new skill.",
         });
       }),
@@ -170,7 +191,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     {
       title: "Update an installed Resnitch listing",
       description:
-        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed. Needs RESNITCH_TOKEN with library:read.",
+        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library and downloads nothing. Needs RESNITCH_TOKEN with library:read.",
       inputSchema: z.object(target),
       annotations: {
         readOnlyHint: false,
@@ -181,8 +202,8 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     },
     (args, ctx) =>
       serial(async () => {
-        const { client, root } = where(args, ctx);
-        const { records, record: old } = await findRecord(args, client, root);
+        const { client, root, realRoot } = await where(args, ctx);
+        const old = await findRecord(args, client, root);
         const entry = (await api.allLibrary()).find((e) => e.id === old.entry_id);
         if (entry === undefined) {
           throw new Error(`${args.handle}/${args.slug} is no longer in the library.`);
@@ -192,30 +213,42 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         }
         const changed = await changedFiles(old.path, old.files);
         if (changed !== null && changed.length > 0) {
-          throw modifiedError(old.path, changed, "updated");
+          throw new Error(describeChanges(old.path, changed));
         }
-        const got = await fetchVersion(api, entry);
+        const version = approvedVersion(entry);
         const summary = {
           client,
           path: old.path,
+          real_path: join(realRoot, basename(old.path)),
           from: old.semver,
-          to: got.link.semver,
-          files: got.files.size,
         };
         if (args.dry_run) {
-          return json({ dry_run: true, would_update: summary });
+          const to = entry.latest_version?.semver ?? null;
+          return json({
+            dry_run: true,
+            would_update: { ...summary, to, sha256: version.sha256 },
+            note: dryRunNote,
+          });
         }
-        const hashes =
+        const got = await fetchVersion(api, entry);
+        // replaceTree checks the folder again after moving it aside, so an edit
+        // made while the download ran stops the update.
+        const written =
           changed === null
             ? await placeTree(old.path, got.files)
-            : await replaceTree(old.path, got.files);
-        const next = installRecord(entry, got, { scope: old.scope, path: old.path }, hashes);
-        await writeManifest(
-          home,
-          client,
-          records.map((r) => (r === old ? next : r)),
+            : await replaceTree(old.path, got.files, old.files);
+        const next = installRecord(entry, got, { scope: old.scope, path: old.path }, written);
+        await updateManifest(home, client, (records) =>
+          records.map((r) => (r.path === old.path ? next : r)),
         );
-        return json({ updated: { ...summary, sha256: got.link.sha256 } });
+        return json({
+          updated: {
+            ...summary,
+            to: got.link.semver,
+            sha256: got.link.sha256,
+            files: got.files.size,
+          },
+        });
       }),
   );
 
@@ -235,27 +268,24 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     },
     (args, ctx) =>
       serial(async () => {
-        const { client, root } = where(args, ctx);
-        const { records, record: old } = await findRecord(args, client, root);
+        const { client, root } = await where(args, ctx);
+        const old = await findRecord(args, client, root);
         const changed = await changedFiles(old.path, old.files);
         if (changed !== null && changed.length > 0) {
-          throw modifiedError(old.path, changed, "removed");
+          throw new Error(describeChanges(old.path, changed));
         }
         if (args.dry_run) {
           return json({
             dry_run: true,
             would_remove: old.path,
             files: Object.keys(old.files).length,
+            note: dryRunNote,
           });
         }
         if (changed !== null) {
-          await removeTree(old.path);
+          await removeTree(old.path, old.files);
         }
-        await writeManifest(
-          home,
-          client,
-          records.filter((r) => r !== old),
-        );
+        await updateManifest(home, client, (records) => records.filter((r) => r.path !== old.path));
         return json({ removed: old.path });
       }),
   );

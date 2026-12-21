@@ -20,6 +20,8 @@ export class Market {
   readonly library: string[] = [];
   /** Served instead of a version's real zip, to test the sha256 check. */
   readonly tampered = new Map<string, Buffer>();
+  /** Runs while a zip is being served, to change things during a download. */
+  onDownload: (() => Promise<void>) | undefined;
   private ids = 0;
 
   constructor() {
@@ -70,7 +72,8 @@ export class Market {
           });
         },
       )
-      .on("GET", /^\/artifacts\/([^/]+)\.zip$/, (_, [versionId]) => {
+      .on("GET", /^\/artifacts\/([^/]+)\.zip$/, async (_, [versionId]) => {
+        await this.onDownload?.();
         const version = [...this.items.values()]
           .flatMap((i) => i.versions)
           .find((v) => v.id === versionId);
@@ -100,6 +103,11 @@ export class Market {
   release(key: string, semver: string, body: Buffer) {
     const sha256 = createHash("sha256").update(body).digest("hex");
     this.items.get(key)?.versions.push({ id: this.id(), semver, zip: body, sha256 });
+  }
+
+  /** The sha256 of a listing's newest version. */
+  sha(key: string): string {
+    return this.items.get(key)?.versions.at(-1)?.sha256 ?? "";
   }
 
   private id() {
