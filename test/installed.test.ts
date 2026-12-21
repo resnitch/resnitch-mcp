@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -97,6 +98,14 @@ describe("the manifest", () => {
       }),
     ).rejects.toThrow("boom");
     await expect(stat(lockPath)).rejects.toThrow(/ENOENT/);
+
+    // A holder whose lock was taken over leaves the new owner's lock alone.
+    await updateManifest(home, "codex", (installs) => {
+      writeFileSync(lockPath, "another holder");
+      return installs;
+    });
+    expect(await readFile(lockPath, "utf8")).toBe("another holder");
+    await rm(lockPath);
 
     await writeFile(lockPath, "");
     const old = new Date(Date.now() - lockTimes.staleMs - 1000);

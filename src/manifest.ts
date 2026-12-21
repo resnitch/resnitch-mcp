@@ -79,7 +79,7 @@ export async function updateManifest(
   const path = manifestPath(home, client);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const lockPath = `${path}.lock`;
-  await lock(lockPath);
+  const owner = await lock(lockPath);
   try {
     const installs = change(await readManifest(home, client));
     const temp = `${path}.${randomUUID()}.tmp`;
@@ -87,7 +87,10 @@ export async function updateManifest(
     await writeFile(temp, body, { mode: 0o600, flag: "wx" });
     await rename(temp, path);
   } finally {
-    await rm(lockPath, { force: true });
+    // Only our own lock: after a takeover the file belongs to another process.
+    if ((await readFile(lockPath, "utf8").catch(() => "")) === owner) {
+      await rm(lockPath, { force: true });
+    }
   }
 }
 
@@ -95,12 +98,19 @@ export async function updateManifest(
 // by a process that died holding it.
 export const lockTimes = { staleMs: 10_000, waitMs: 15_000 };
 
-async function lock(path: string): Promise<void> {
+/** Takes the lock file; returns the token written in it, which names this holder. */
+async function lock(path: string): Promise<string> {
+  const owner = `${String(process.pid)} ${randomUUID()}`;
   const deadline = Date.now() + lockTimes.waitMs;
   for (let delay = 5; ; delay = Math.min(delay * 2, 200)) {
     try {
-      await (await open(path, "wx", 0o600)).close();
-      return;
+      const handle = await open(path, "wx", 0o600);
+      try {
+        await handle.writeFile(owner);
+      } finally {
+        await handle.close();
+      }
+      return owner;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
         throw error;
