@@ -34,6 +34,35 @@ export const listing = z.object({
 });
 export type Listing = z.infer<typeof listing>;
 
+export const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
+
+// How to install a library entry (resnitch-api#59): upstream for curated
+// listings, artifact for the newest approved version of a seller listing.
+// An unknown kind from a newer API reads as null: nothing to install here.
+const installDescriptor = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("upstream"),
+      source_url: z.string(),
+      hints: z.record(z.string(), z.unknown()).optional(),
+    }),
+    z.object({ kind: z.literal("artifact"), version_id: z.string(), sha256: sha256Hex }),
+  ])
+  .nullable()
+  .catch(null);
+
+export const libraryEntry = z.object({
+  id: z.string(),
+  source: z.string(),
+  claimed_at: z.string(),
+  listing,
+  latest_version: z
+    .object({ id: z.string(), semver: z.string(), sha256: sha256Hex, created_at: z.string() })
+    .nullable(),
+  install: installDescriptor,
+});
+export type LibraryEntry = z.infer<typeof libraryEntry>;
+
 const envelope = z.object({
   message: z.string().optional(),
   data: z.unknown(),
@@ -90,6 +119,8 @@ type Query = Record<string, string | number | undefined>;
 const timeoutMs = 20_000;
 // A page of 50 listings is far below this; anything larger is not the API.
 const maxResponseBytes = 4 << 20;
+const pageSize = 50;
+const maxOffset = 10_000;
 
 export function createApi(options: ApiOptions) {
   const doFetch = options.fetch ?? globalThis.fetch;
@@ -128,7 +159,14 @@ export function createApi(options: ApiOptions) {
     const raw = await readCapped(response.body, maxResponseBytes, "The API response");
     const body = envelope.safeParse(parseJson(raw));
     if (!response.ok) {
-      throw apiError(response.status, body.success ? body.data : undefined);
+      const error = apiError(response.status, body.success ? body.data : undefined);
+      // Every route that needs a token comes from resnitch-api#59.
+      if (auth && error.routeMissing) {
+        throw new Error(
+          `${options.apiUrl} does not offer the library yet (resnitch-api#59), so this tool is not available there.`,
+        );
+      }
+      throw error;
     }
     if (!body.success) {
       throw new Error(`Unexpected response from ${method} ${path}`);
@@ -144,6 +182,24 @@ export function createApi(options: ApiOptions) {
     async getListing(handle: string, slug: string): Promise<Listing> {
       const body = await call("GET", `/listings/${seg(handle)}/${seg(slug)}`, {}, false);
       return listing.parse(body.data);
+    },
+    async library(query: Query): Promise<Page<LibraryEntry>> {
+      const body = await call("GET", "/library", query, true);
+      return page(body, libraryEntry);
+    },
+    /** Every library entry, page by page. */
+    async allLibrary(): Promise<LibraryEntry[]> {
+      // ponytail: reads the whole library to find a few entries; an entry or
+      // listing filter on GET /library would make this one request.
+      const entries: LibraryEntry[] = [];
+      for (let offset = 0; offset <= maxOffset; offset += pageSize) {
+        const page = await this.library({ limit: pageSize, offset });
+        entries.push(...page.items);
+        if (!page.hasMore) {
+          break;
+        }
+      }
+      return entries;
     },
   };
 }
