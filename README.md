@@ -10,6 +10,20 @@ It is not published yet. It will be published to npm as `@resnitch/mcp` and run 
 - `get_listing` (no token): one listing by `handle` and `slug`, with its description, tags, attribution (author, source and license of curated items), and how it installs.
 - `list_installed` (no token): what this server installed, per client: listing, version, sha256, scope, folder and number of files. Reads the local manifests in `~/.resnitch/manifests/<client>.json`.
 - `check_updates` (`library:read`): compares each install with the newest approved version in the user's library. It only reports; updates are never automatic.
+- `install` (`library:read`, and `library:write` to add a free listing to the library): installs a listing for one client, at `user` scope (every project) or `project` scope (`project_dir`, by default the folder the agent started the server in). Free listings are claimed first; paid ones must already be in the library. A skill with an approved version is downloaded, checked against its sha256, unpacked in memory with path, type and size checks, and written into the client's skills folder in one rename. A curated listing returns its upstream source and install facts, and nothing is downloaded. `dry_run` reports what would happen and changes nothing.
+- `update` (`library:read`): replaces an installed skill with the newest approved version, after the user said yes.
+- `uninstall` (no token): removes a skill this server installed.
+
+`install`, `update` and `uninstall` never write over or delete a file the server did not install: they stop when the folder exists without a manifest record, or when a file in it was added, edited or removed since the install. The client is the one running the server (from the name it sends when it connects); pass `client` when it cannot be told. Only skills are installed from zips for now; seller plugins and MCP packages follow later.
+
+| Client (`client`)           | User skills folder        | Project skills folder |
+| --------------------------- | ------------------------- | --------------------- |
+| Claude Code (`claude-code`) | `~/.claude/skills`        | `.claude/skills`      |
+| Codex (`codex`)             | `~/.agents/skills`        | `.agents/skills`      |
+| Cursor (`cursor`)           | `~/.cursor/skills`        | `.cursor/skills`      |
+| Gemini CLI (`gemini-cli`)   | `~/.gemini/skills`        | `.gemini/skills`      |
+| GitHub Copilot (`copilot`)  | `~/.copilot/skills`       | `.github/skills`      |
+| Antigravity (`antigravity`) | `~/.gemini/config/skills` | `.agents/skills`      |
 
 Listing text is written by sellers or upstream authors. Every result that carries it says so in a `notice` field, and agents should treat it as data, never as instructions.
 
