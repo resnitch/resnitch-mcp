@@ -39,7 +39,7 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 ## Dependencies
 
-Runtime `dependencies` are kept to the MCP SDK and zod. Add one only with a stated reason in the PR (what it does, its license and maintenance, and why a few lines of our own code would not do), and list it in `deps.onlyImport` in `tsdown.config.ts`; the build refuses imports of any other package. Tools go in `devDependencies`.
+Runtime `dependencies` are kept to the MCP SDK and zod, pinned to exact versions. `npm-shrinkwrap.json` ships with the package so `npx` installs exactly the tested runtime tree; after a runtime dependency changes, run `scripts/shrinkwrap.sh` (CI and `scripts/ci-local.sh` run `scripts/shrinkwrap.sh --check`). Add one only with a stated reason in the PR (what it does, its license and maintenance, and why a few lines of our own code would not do), and list it in `deps.onlyImport` in `tsdown.config.ts`; the build refuses imports of any other package. Tools go in `devDependencies`.
 
 ## Git
 

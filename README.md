@@ -81,3 +81,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [AGENTS.md](AGENTS.m
 ## Release
 
 Not set up yet. Publishing needs the `@resnitch` npm organization and a release workflow that publishes with npm provenance from GitHub Actions.
+
+The runtime dependencies are pinned to exact versions, and `npm-shrinkwrap.json` is published with the package, so `npx` installs exactly the runtime tree that was tested. After a runtime dependency changes, run `scripts/shrinkwrap.sh`; `scripts/shrinkwrap.sh --check` fails while the two differ.
