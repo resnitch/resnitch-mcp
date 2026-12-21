@@ -83,6 +83,7 @@ run() { # name, command...: runs one check, logs its output, prints the tail on 
 # --- CI, job check ----------------------------------------------------------
 run semgrep semgrep scan --config p/default --error --metrics off
 run install pnpm install --frozen-lockfile
+run shrinkwrap scripts/shrinkwrap.sh --check
 run lint pnpm lint
 run typecheck pnpm typecheck
 run test pnpm test
