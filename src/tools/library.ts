@@ -3,7 +3,7 @@ import * as z from "zod";
 import { type Api, ApiError, type LibraryEntry, listingType } from "../api.ts";
 import { paidError } from "../installer.ts";
 import { json, untrusted } from "../result.ts";
-import { listingRef, summary } from "./catalog.ts";
+import { listingRef } from "./catalog.ts";
 
 export function registerLibraryTools(server: McpServer, api: Api): void {
   server.registerTool(
@@ -58,10 +58,20 @@ export function registerLibraryTools(server: McpServer, api: Api): void {
   );
 }
 
+// A listing with an edit in review, or taken down, shows only what identifies
+// it (resnitch-api#59): its text fields are null then.
 function entry(item: LibraryEntry) {
+  const listing = item.listing;
   return {
     entry_id: item.id,
-    ...summary(item.listing),
+    handle: listing.seller.handle,
+    slug: listing.slug,
+    title: listing.title ?? null,
+    summary: listing.summary ?? null,
+    type: listing.type,
+    badges: listing.badges ?? [],
+    price_idr: listing.price_idr ?? null,
+    origin: listing.origin,
     source: item.source,
     claimed_at: item.claimed_at,
     latest: item.latest_version?.semver ?? null,

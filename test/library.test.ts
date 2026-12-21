@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { untrusted } from "../src/result.ts";
-import { FakeApi, fail } from "./fake-api.ts";
+import { FakeApi, fail, libraryEntry, listMeta, ok } from "./fake-api.ts";
 import { connect, testToken } from "./harness.ts";
 import { Market, skillZip } from "./market.ts";
 
@@ -50,6 +50,40 @@ describe("my_library", () => {
       limit: "5",
     });
     expect(m.api.requests.at(-1)?.headers.get("authorization")).toBe(`Bearer ${testToken}`);
+  });
+
+  it("shows a taken-down listing by what identifies it", async () => {
+    const fake = new FakeApi().on("GET", /^\/api\/v1\/library$/, () =>
+      ok(
+        [
+          libraryEntry({
+            listing: {
+              id: "l1",
+              type: "skill",
+              slug: "gone",
+              origin: "seller",
+              seller: { handle: "bob" },
+            },
+            latest_version: null,
+            install: null,
+          }),
+        ],
+        listMeta(1, 20, 0),
+      ),
+    );
+    session = await connect(fake, { token: testToken });
+    expect((await session.call("my_library", {})).data).toMatchObject({
+      results: [
+        {
+          handle: "bob",
+          slug: "gone",
+          title: null,
+          summary: null,
+          latest: null,
+          installs_from: null,
+        },
+      ],
+    });
   });
 
   it("explains a missing token, a refused token and a missing scope", async () => {
