@@ -9,3 +9,16 @@ export const untrusted =
 export function json(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
+
+/**
+ * A file name from a zip or a folder, for error text: quoted as a JSON string,
+ * cut at 100 characters, and with anything outside printable ASCII escaped, so
+ * it reads as data and cannot pose as part of the message.
+ */
+export function quoteName(name: string): string {
+  const short = name.length > 100 ? `${name.slice(0, 100)}...` : name;
+  return JSON.stringify(short).replace(
+    /[^\x20-\x7e]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
