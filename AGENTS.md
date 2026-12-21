@@ -19,20 +19,23 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 ## Layout
 
-| Path              | Holds                                                                                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/index.ts`    | The bin: serves the server over stdio.                                                                                                                     |
-| `src/server.ts`   | Builds the server and registers the tools.                                                                                                                 |
-| `src/config.ts`   | Reads and checks the environment, once at startup.                                                                                                         |
-| `src/api.ts`      | The Resnitch API client and the zod schemas of its responses.                                                                                              |
-| `src/http.ts`     | Reads response bodies with a size cap.                                                                                                                     |
-| `src/tools/`      | One file per group of tools.                                                                                                                               |
-| `src/result.ts`   | Tool result helpers and the untrusted-data notice.                                                                                                         |
-| `src/clients.ts`  | The clients the server installs for.                                                                                                                       |
-| `src/manifest.ts` | The per-client manifest of installs in `~/.resnitch/manifests/`.                                                                                           |
-| `src/zip.ts`      | Reads and checks a downloaded zip in memory, before anything is written.                                                                                   |
-| `src/files.ts`    | Writes an install folder in one rename, and finds files changed since.                                                                                     |
-| `test/`           | Vitest tests. `fake-api.ts` is the fake API, `harness.ts` connects an SDK client to a server in memory, and `e2e.test.ts` starts the built bin over stdio. |
+| Path               | Holds                                                                                                                                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`     | The bin: serves the server over stdio.                                                                                                                                                                          |
+| `src/server.ts`    | Builds the server and registers the tools.                                                                                                                                                                      |
+| `src/config.ts`    | Reads and checks the environment, once at startup.                                                                                                                                                              |
+| `src/api.ts`       | The Resnitch API client and the zod schemas of its responses.                                                                                                                                                   |
+| `src/http.ts`      | Reads response bodies with a size cap.                                                                                                                                                                          |
+| `src/tools/`       | One file per group of tools.                                                                                                                                                                                    |
+| `src/result.ts`    | Tool result helpers and the untrusted-data notice.                                                                                                                                                              |
+| `src/clients.ts`   | The clients the server installs for, their skills folders, and detection by client name.                                                                                                                        |
+| `src/manifest.ts`  | The per-client manifest of installs in `~/.resnitch/manifests/`.                                                                                                                                                |
+| `src/zip.ts`       | Reads and checks a downloaded zip in memory, before anything is written.                                                                                                                                        |
+| `src/files.ts`     | Writes an install folder in one rename, and finds files changed since.                                                                                                                                          |
+| `src/download.ts`  | Fetches a version's zip from its download URL, without the token, with a size cap and a sha256 check.                                                                                                           |
+| `src/installer.ts` | Steps `install` and `update` share: fetch and read a version, build the manifest record, find the client.                                                                                                       |
+| `src/skill.ts`     | The skill folder name from SKILL.md, and the next step for curated listings.                                                                                                                                    |
+| `test/`            | Vitest tests. `fake-api.ts` is the fake API, `harness.ts` connects an SDK client to a server in memory, `market.ts` adds a library and zips to the fake API, and `e2e.test.ts` starts the built bin over stdio. |
 
 ## Code rules
 
