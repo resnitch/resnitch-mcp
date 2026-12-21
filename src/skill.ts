@@ -31,7 +31,7 @@ export function upstreamStep(type: LibraryEntry["listing"]["type"]): string {
     case "skill":
       return "Nothing was downloaded. To install it, copy the folder hints.path of the GitHub repository hints.repo at hints.ref, after checking that the tree there is hints.tree_sha, into skills_folder, once the user agrees.";
     case "plugin":
-      return "Nothing was installed. Add the plugin hints.plugin from the plugin marketplace hints.marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees.";
+      return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree.";
     default:
       return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs.";
   }

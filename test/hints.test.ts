@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkedHints } from "../src/skill.ts";
+import { checkedHints, upstreamStep } from "../src/skill.ts";
 
 // Shapes from the curated dataset (resnitch-api data/curated/curated.json).
 const skill = {
@@ -47,6 +47,13 @@ const mcp = {
 
 const check = (type: string, hints: object) => () =>
   checkedHints(type, "resnitch/x", hints as Record<string, unknown>);
+
+describe("upstreamStep", () => {
+  it("tells the agent how to install a plugin from a marketplace or with its installer", () => {
+    expect(upstreamStep("plugin")).toContain("hints.marketplace is set");
+    expect(upstreamStep("plugin")).toContain("show the user hints.installer.command");
+  });
+});
 
 describe("checkedHints", () => {
   it("accepts every shape the curated dataset uses", () => {
