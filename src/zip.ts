@@ -1,4 +1,5 @@
 import { crc32, inflateRawSync } from "node:zlib";
+import { quoteName } from "./result.ts";
 
 // A zip reader for the canonical zips the API serves (resnitch-api#57: regular
 // files and folders, stored or deflated, no ZIP64). Everything is checked before
@@ -23,6 +24,7 @@ const unixHost = 3;
 const typeMask = 0o170000;
 const regularFile = 0o100000;
 const directory = 0o040000;
+const symlink = 0o120000;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** The files in zip, by their checked relative path. Folders are implied by paths. */
@@ -105,7 +107,7 @@ function central(zip: Buffer, at: number, end: number): Entry {
     throw new ZipError("an entry name is not valid UTF-8");
   }
   if ((zip.readUInt16LE(at + 8) & 1) !== 0) {
-    throw new ZipError(`${JSON.stringify(raw)} is encrypted`);
+    throw new ZipError(`${quoteName(raw)} is encrypted`);
   }
   const dir = raw.endsWith("/");
   const name = checkName(dir ? raw.slice(0, -1) : raw);
@@ -123,30 +125,52 @@ function central(zip: Buffer, at: number, end: number): Entry {
   };
 }
 
+// The scanner's path rule (resnitch-api internal/domain/artifact checkName):
+// printable ASCII without the characters Windows refuses, so no two names meet
+// through Unicode normalization, case folding or trimming on any OS.
+const badChar = /[^\x20-\x7e]|[\\:*?"<>|]/;
+const reservedOnWindows = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+const skippedDirs = new Set([
+  ".git",
+  "__pycache__",
+  "node_modules",
+  ".venv",
+  "venv",
+  ".tox",
+  ".pytest_cache",
+]);
+
 /** A relative path with no way out of the folder it is written to, on any OS. */
 export function checkName(name: string): string {
-  const bad =
-    name === "" ||
-    name.length > 1024 ||
-    name.startsWith("/") ||
-    hasUnsafeChar(name) ||
-    name.split("/").some((part) => part === "" || part === "." || part === "..");
-  if (bad) {
-    throw new ZipError(`unsafe path ${JSON.stringify(name)}`);
+  const reason = nameProblem(name);
+  if (reason !== undefined) {
+    throw new ZipError(`unsafe path ${quoteName(name)}: ${reason}`);
   }
   return name;
 }
 
-// A backslash (0x5c) or colon (0x3a) is a separator or a stream on Windows;
-// control characters have no place in a file name.
-function hasUnsafeChar(name: string): boolean {
-  for (let i = 0; i < name.length; i++) {
-    const code = name.charCodeAt(i);
-    if (code === 0x5c || code === 0x3a || code < 0x20 || code === 0x7f) {
-      return true;
+function nameProblem(name: string): string | undefined {
+  if (name === "" || name.length > 1024) {
+    return "empty or longer than 1024 bytes";
+  }
+  if (name.startsWith("/")) {
+    return "absolute";
+  }
+  if (badChar.test(name)) {
+    return 'only printable ASCII without \\ : * ? " < > | is accepted';
+  }
+  for (const part of name.split("/")) {
+    if (part === "" || part === "." || part === "..") {
+      return 'an empty, "." or ".." component';
+    }
+    if (part.length > 255 || part.endsWith(".") || part.endsWith(" ")) {
+      return "a component is longer than 255 bytes or ends in a dot or a space";
+    }
+    if (reservedOnWindows.test(part) || skippedDirs.has(part)) {
+      return `${part} is a reserved name`;
     }
   }
-  return false;
+  return undefined;
 }
 
 function checkType(name: string, dir: boolean, host: number, mode: number) {
@@ -154,8 +178,14 @@ function checkType(name: string, dir: boolean, host: number, mode: number) {
     return; // no Unix mode stored: the trailing slash decides
   }
   const type = mode & typeMask;
+  if (type === 0) {
+    throw new ZipError(`${quoteName(name)} has a Unix mode without a file type`);
+  }
+  if (type === symlink) {
+    throw new ZipError(`${quoteName(name)} is a symlink`);
+  }
   if (type !== (dir ? directory : regularFile)) {
-    throw new ZipError(`${JSON.stringify(name)} is a symlink or another special file`);
+    throw new ZipError(`${quoteName(name)} is a special file, or a file stored as a folder`);
   }
 }
 
@@ -166,12 +196,12 @@ function claim(seen: Set<string>, name: string) {
   for (let i = 1; i < parts.length; i++) {
     const folder = parts.slice(0, i).join("/");
     if (seen.has(`f:${folder}`)) {
-      throw new ZipError(`${JSON.stringify(name)} is inside a file`);
+      throw new ZipError(`${quoteName(name)} is inside a file`);
     }
     seen.add(`d:${folder}`);
   }
   if (seen.has(`f:${key}`) || seen.has(`d:${key}`)) {
-    throw new ZipError(`${JSON.stringify(name)} appears twice`);
+    throw new ZipError(`${quoteName(name)} appears twice`);
   }
   seen.add(`f:${key}`);
 }
@@ -179,16 +209,16 @@ function claim(seen: Set<string>, name: string) {
 function contents(zip: Buffer, entry: Entry, centralStart: number): Buffer {
   const at = entry.offset;
   if (at + 30 > centralStart || zip.readUInt32LE(at) !== localSignature) {
-    throw new ZipError(`${JSON.stringify(entry.name)} has no local header`);
+    throw new ZipError(`${quoteName(entry.name)} has no local header`);
   }
   const nameLength = zip.readUInt16LE(at + 26);
   const start = at + 30 + nameLength + zip.readUInt16LE(at + 28);
   // Readers that trust the local name would see another file than this one.
   if (!zip.subarray(at + 30, at + 30 + nameLength).equals(entry.nameBytes)) {
-    throw new ZipError(`${JSON.stringify(entry.name)} has another name in its local header`);
+    throw new ZipError(`${quoteName(entry.name)} has another name in its local header`);
   }
   if (start + entry.compressed > centralStart) {
-    throw new ZipError(`${JSON.stringify(entry.name)} runs past the file data`);
+    throw new ZipError(`${quoteName(entry.name)} runs past the file data`);
   }
   const packed = zip.subarray(start, start + entry.compressed);
   let data: Buffer;
@@ -199,15 +229,13 @@ function contents(zip: Buffer, entry: Entry, centralStart: number): Buffer {
       // Inflating stops at the declared size, so a zip bomb cannot exceed it.
       data = inflateRawSync(packed, { maxOutputLength: Math.max(entry.size, 1) });
     } catch {
-      throw new ZipError(`${JSON.stringify(entry.name)} is larger than declared or damaged`);
+      throw new ZipError(`${quoteName(entry.name)} is larger than declared or damaged`);
     }
   } else {
-    throw new ZipError(
-      `${JSON.stringify(entry.name)} uses compression method ${String(entry.method)}`,
-    );
+    throw new ZipError(`${quoteName(entry.name)} uses compression method ${String(entry.method)}`);
   }
   if (data.length !== entry.size || crc32(data) !== entry.crc) {
-    throw new ZipError(`${JSON.stringify(entry.name)} does not match its size or checksum`);
+    throw new ZipError(`${quoteName(entry.name)} does not match its size or checksum`);
   }
   return Buffer.from(data);
 }

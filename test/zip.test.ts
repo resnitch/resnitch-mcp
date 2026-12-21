@@ -46,13 +46,34 @@ describe("readZip", () => {
     ["a control character", "a\u0001b"],
     ["an empty segment", "a//b"],
     ["a dot segment", "./a"],
+    ["a non-ASCII name", "caf\u00e9.md"],
+    ["a right-to-left override", "a\u202Edm.exe"],
+    ["a star", "a*.md"],
+    ["a pipe", "a|b"],
+    ["a quote", 'a"b'],
+    ["a trailing dot", "docs./a.md"],
+    ["a trailing space", "a.md "],
+    ["a reserved Windows name", "docs/CON"],
+    ["a reserved Windows name with an extension", "lpt1.txt"],
+    ["a folder the scanner skips", "node_modules/x.js"],
+    ["a component over 255 bytes", "a".repeat(256)],
   ])("refuses %s", (_, name) => {
     expect(() => readZip(zip([{ name, data: "x" }]))).toThrow(/unsafe path/);
   });
 
+  it("names the entry as escaped data in its errors", () => {
+    expect(() => readZip(zip([{ name: `${"x".repeat(150)}\u202E/..`, data: "x" }]))).toThrow(
+      `unsafe path "${"x".repeat(100)}...": only printable ASCII`,
+    );
+    expect(() => readZip(zip([{ name: "a\u202Eb", data: "x" }]))).toThrow('"a\\u202eb"');
+  });
+
   it("refuses symlinks and other special files", () => {
     expect(() => readZip(zip([{ name: "link", data: "/etc/passwd", mode: 0o120777 }]))).toThrow(
-      /symlink or another special file/,
+      '"link" is a symlink',
+    );
+    expect(() => readZip(zip([{ name: "bits", mode: 0o644 }]))).toThrow(
+      '"bits" has a Unix mode without a file type',
     );
     expect(() => readZip(zip([{ name: "fifo", mode: 0o010644 }]))).toThrow(/special file/);
     expect(() => readZip(zip([{ name: "dir/", mode: 0o100644 }]))).toThrow(/special file/);
