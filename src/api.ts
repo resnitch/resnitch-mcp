@@ -1,5 +1,6 @@
 import * as z from "zod";
 import pkg from "../package.json" with { type: "json" };
+import { fetchArtifact } from "./download.ts";
 import { readCapped } from "./http.ts";
 
 // Every call to the Resnitch API goes through this module. Responses are parsed
@@ -66,6 +67,14 @@ export const libraryEntry = z.object({
   install: installDescriptor,
 });
 export type LibraryEntry = z.infer<typeof libraryEntry>;
+
+const download = z.object({
+  url: z.string(),
+  sha256: sha256Hex,
+  semver: z.string(),
+  version_id: z.string(),
+});
+export type Download = z.infer<typeof download>;
 
 const envelope = z.object({
   message: z.string().optional(),
@@ -190,6 +199,25 @@ export function createApi(options: ApiOptions) {
     async library(query: Query): Promise<Page<LibraryEntry>> {
       const body = await call("GET", "/library", query, true);
       return page(body, libraryEntry);
+    },
+    /** Adds a free listing to the library; returns the new or existing entry. */
+    async claim(handle: string, slug: string): Promise<LibraryEntry> {
+      const body = await call("POST", `/listings/${seg(handle)}/${seg(slug)}/claim`, {}, true);
+      return libraryEntry.parse(body.data);
+    },
+    /** A short-lived URL for one version's canonical zip. */
+    async download(entryId: string, versionId: string): Promise<Download> {
+      const body = await call(
+        "GET",
+        `/library/${seg(entryId)}/versions/${seg(versionId)}/download`,
+        {},
+        true,
+      );
+      return download.parse(body.data);
+    },
+    /** The zip at a download URL, checked against sha256 (see download.ts). */
+    fetchArtifact(url: string, sha256: string): Promise<Buffer> {
+      return fetchArtifact(doFetch, options.apiUrl, url, sha256);
     },
     /** Every library entry, page by page. */
     async allLibrary(): Promise<LibraryEntry[]> {
