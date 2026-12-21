@@ -70,6 +70,9 @@ jobs:
       - name: Install
         if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
         run: pnpm install --frozen-lockfile
+      - name: Shrinkwrap matches the lockfile
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        run: scripts/shrinkwrap.sh --check
       - name: Lint
         if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
         run: pnpm lint
