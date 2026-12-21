@@ -91,6 +91,21 @@ describe("symlinks", () => {
     expect(await readdir(join(home, "elsewhere"))).toEqual([]);
   });
 
+  it("checks the project path again right before writing", async () => {
+    const project = join(home, "project");
+    await mkdir(join(home, "elsewhere"), { recursive: true });
+    await mkdir(project);
+    // The download takes a while; meanwhile .claude turns into a symlink.
+    market.onDownload = () => symlink(join(home, "elsewhere"), join(project, ".claude"));
+    const result = await (await open()).call("install", {
+      ...ref,
+      scope: "project",
+      project_dir: project,
+    });
+    expect(result.text).toContain(`${join(project, ".claude")} is a symlink`);
+    expect(await readdir(join(home, "elsewhere"))).toEqual([]);
+  });
+
   it("follows a symlinked user skills folder and reports where the files went", async () => {
     await mkdir(join(home, "dotfiles", "skills"), { recursive: true });
     await mkdir(join(home, ".claude"));
@@ -131,6 +146,19 @@ describe("other installs", () => {
       `is not installed for claude-code in ${join(project, ".claude/skills")}`,
     );
     expect(await readdir(skills())).toEqual(["review"]);
+  });
+});
+
+describe("dry runs", () => {
+  it("refuse to plan an uninstall of a folder with the user's changes", async () => {
+    await (await open()).call("install", ref);
+    await writeFile(join(skills(), "review", "notes.md"), "mine");
+    const result = await session?.call("uninstall", { ...ref, dry_run: true });
+    expect(result).toMatchObject({ isError: true });
+    expect(result?.text).toContain('changed since they were installed: "notes.md"');
+    expect(new Set(await readdir(join(skills(), "review")))).toEqual(
+      new Set(["SKILL.md", "notes.md"]),
+    );
   });
 });
 

@@ -87,7 +87,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     },
     (args, ctx) =>
       serial(async () => {
-        const { client, root, realRoot } = await where(args, ctx);
+        const { client, root, realRoot, guard } = await where(args, ctx);
         const ref = `${args.handle}/${args.slug}`;
         const installs = await installedFor(home, undefined);
         const same = installs.find(
@@ -163,6 +163,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         if (await exists(path)) {
           throw new Error(`${path} exists and was not installed by Resnitch; nothing was changed.`);
         }
+        await guard();
         const written = await placeTree(path, got.files);
         try {
           const record = installRecord(entry, got, { scope: args.scope, path }, written);
@@ -202,7 +203,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     },
     (args, ctx) =>
       serial(async () => {
-        const { client, root, realRoot } = await where(args, ctx);
+        const { client, root, realRoot, guard } = await where(args, ctx);
         const old = await findRecord(args, client, root);
         const entry = (await api.allLibrary()).find((e) => e.id === old.entry_id);
         if (entry === undefined) {
@@ -233,6 +234,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         const got = await fetchVersion(api, entry);
         // replaceTree checks the folder again after moving it aside, so an edit
         // made while the download ran stops the update.
+        await guard();
         const written =
           changed === null
             ? await placeTree(old.path, got.files)
@@ -268,7 +270,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     },
     (args, ctx) =>
       serial(async () => {
-        const { client, root } = await where(args, ctx);
+        const { client, root, guard } = await where(args, ctx);
         const old = await findRecord(args, client, root);
         const changed = await changedFiles(old.path, old.files);
         if (changed !== null && changed.length > 0) {
@@ -283,6 +285,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
           });
         }
         if (changed !== null) {
+          await guard();
           await removeTree(old.path, old.files);
         }
         await updateManifest(home, client, (records) => records.filter((r) => r.path !== old.path));

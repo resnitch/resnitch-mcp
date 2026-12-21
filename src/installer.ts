@@ -23,14 +23,20 @@ export async function resolveRoot(
   scope: Scope,
   home: string,
   projectDir: string,
-): Promise<{ root: string; realRoot: string }> {
+): Promise<{ root: string; realRoot: string; guard: () => Promise<void> }> {
   const root = skillsFolder(client, scope, home, projectDir);
-  // The user owns their home folder and may link the skills folder elsewhere;
-  // inside a project, a symlink could point the install anywhere.
+  const guard = () => guardRoot(scope, projectDir, root);
+  await guard();
+  return { root, realRoot: await realpath(root).catch(() => root), guard };
+}
+
+// The user owns their home folder and may link the skills folder elsewhere;
+// inside a project, a symlink could point the install anywhere. Run again right
+// before writing, since a download can take a while.
+async function guardRoot(scope: Scope, projectDir: string, root: string): Promise<void> {
   if (scope === "project") {
     await refuseSymlinks(projectDir, root);
   }
-  return { root, realRoot: await realpath(root).catch(() => root) };
 }
 
 /** The approved version a library entry installs from; throws when there is none to install. */
