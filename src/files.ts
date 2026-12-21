@@ -11,6 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import * as z from "zod";
 import type { WrittenFiles } from "./manifest.ts";
 import { quoteName } from "./result.ts";
 
@@ -23,6 +24,15 @@ import { quoteName } from "./result.ts";
 
 const marker = ".resnitch-work";
 const workName = /^\.resnitch-(?:staging|old)-[0-9a-f-]{36}$/;
+
+// Written into each marker, so the start-up clean-up of another server leaves
+// this one's work folders alone while it runs.
+const owner = JSON.stringify({
+  pid: process.pid,
+  started_at: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+});
+const markerPid = z.object({ pid: z.number().int().positive() });
+const leftoverAfterMs = 60 * 60 * 1000;
 
 export function sha256(data: Buffer): string {
   return createHash("sha256").update(data).digest("hex");
@@ -79,7 +89,14 @@ async function takeAside(target: string, written: WrittenFiles): Promise<string>
     await rm(old, { recursive: true, force: true });
     throw error;
   }
-  const changed = (await changedFiles(join(old, "tree"), written)) ?? [];
+  let changed: string[];
+  try {
+    // A folder that vanished meanwhile counts as changed, never as unchanged.
+    changed = (await changedFiles(join(old, "tree"), written)) ?? ["."];
+  } catch (error) {
+    await putBack(old, target);
+    throw error;
+  }
   if (changed.length > 0) {
     await putBack(old, target);
     throw new Error(describeChanges(target, changed));
@@ -129,11 +146,15 @@ async function newWork(target: string, kind: "staging" | "old"): Promise<string>
   await mkdir(dirname(target), { recursive: true });
   const work = join(dirname(await realpath(dirname(target))), `.resnitch-${kind}-${randomUUID()}`);
   await mkdir(work, { mode: 0o700 });
-  await writeFile(join(work, marker), "", { flag: "wx", mode: 0o600 });
+  await writeFile(join(work, marker), owner, { flag: "wx", mode: 0o600 });
   return work;
 }
 
-/** Deletes work folders a crashed server left in dir: only its own, by name and marker. */
+/**
+ * Deletes work folders a crashed server left in dir: only its own (by name and
+ * marker), at least an hour old, and only when the process that made them is
+ * gone. A reused pid keeps a folder, which errs on the safe side.
+ */
 export async function cleanWork(dir: string): Promise<string[]> {
   const names = await readdir(dir).catch(() => []);
   const removed: string[] = [];
@@ -143,12 +164,39 @@ export async function cleanWork(dir: string): Promise<string[]> {
       lstat(work),
       lstat(join(work, marker)).catch(() => null),
     ]);
-    if (folder.isDirectory() && file?.isFile() === true) {
-      await rm(work, { recursive: true, force: true });
-      removed.push(work);
+    if (
+      !folder.isDirectory() ||
+      file?.isFile() !== true ||
+      Date.now() - file.mtimeMs < leftoverAfterMs
+    ) {
+      continue;
     }
+    const content = await readFile(join(work, marker), "utf8").catch(() => "");
+    const made = markerPid.safeParse(parseJson(content));
+    if (made.success && isAlive(made.data.pid)) {
+      continue;
+    }
+    await rm(work, { recursive: true, force: true });
+    removed.push(work);
   }
   return removed;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0); // signal 0 only checks that the process exists
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
 }
 
 /** Refuses when a folder below base, down to path, exists as a symlink. */
