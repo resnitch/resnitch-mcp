@@ -84,7 +84,7 @@ export function registerCatalogTools(server: McpServer, api: Api): void {
   );
 }
 
-function summary(item: Listing) {
+export function summary(item: Listing) {
   return {
     handle: item.seller.handle,
     slug: item.slug,

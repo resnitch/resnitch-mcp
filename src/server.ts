@@ -4,6 +4,7 @@ import type { Api } from "./api.ts";
 import { registerCatalogTools } from "./tools/catalog.ts";
 import { registerInstallTools } from "./tools/install.ts";
 import { registerInstalledTools } from "./tools/installed.ts";
+import { registerLibraryTools } from "./tools/library.ts";
 
 export const serverName = "resnitch";
 
@@ -22,5 +23,6 @@ export function createServer(deps: Deps): McpServer {
   registerCatalogTools(server, deps.api);
   registerInstalledTools(server, deps.api, deps.home);
   registerInstallTools(server, deps.api, deps.home, deps.cwd);
+  registerLibraryTools(server, deps.api);
   return server;
 }
