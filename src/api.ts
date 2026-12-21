@@ -1,5 +1,6 @@
 import * as z from "zod";
 import pkg from "../package.json" with { type: "json" };
+import { readCapped } from "./http.ts";
 
 // Every call to the Resnitch API goes through this module. Responses are parsed
 // with zod before use; anything else in them is dropped.
@@ -87,6 +88,8 @@ export type ApiOptions = {
 type Query = Record<string, string | number | undefined>;
 
 const timeoutMs = 20_000;
+// A page of 50 listings is far below this; anything larger is not the API.
+const maxResponseBytes = 4 << 20;
 
 export function createApi(options: ApiOptions) {
   const doFetch = options.fetch ?? globalThis.fetch;
@@ -112,11 +115,18 @@ export function createApi(options: ApiOptions) {
     }
     let response: Response;
     try {
-      response = await doFetch(url, { method, headers, signal: AbortSignal.timeout(timeoutMs) });
+      // The API never redirects; following one could carry the token elsewhere.
+      response = await doFetch(url, {
+        method,
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
     } catch (error) {
       throw new Error(`Cannot reach ${options.apiUrl}: ${(error as Error).message}`);
     }
-    const body = envelope.safeParse(await response.json().catch(() => undefined));
+    const raw = await readCapped(response.body, maxResponseBytes, "The API response");
+    const body = envelope.safeParse(parseJson(raw));
     if (!response.ok) {
       throw apiError(response.status, body.success ? body.data : undefined);
     }
@@ -139,6 +149,14 @@ export function createApi(options: ApiOptions) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+function parseJson(raw: Buffer): unknown {
+  try {
+    return JSON.parse(raw.toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
 
 function seg(value: string): string {
   return encodeURIComponent(value);

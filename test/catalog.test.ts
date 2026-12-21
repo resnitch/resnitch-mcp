@@ -160,6 +160,11 @@ describe("get_listing", () => {
         "GET",
         /^\/api\/v1\/listings\/alice\/down$/,
         () => new Response("<html>502</html>", { status: 502 }),
+      )
+      .on(
+        "GET",
+        /^\/api\/v1\/listings\/alice\/huge$/,
+        () => new Response(new Uint8Array((4 << 20) + 1)),
       );
     session = await connect(fake);
     expect(await session.call("get_listing", { handle: "alice", slug: "gone" })).toMatchObject({
@@ -172,5 +177,9 @@ describe("get_listing", () => {
     expect((await session.call("get_listing", { handle: "alice", slug: "down" })).text).toContain(
       "HTTP 502",
     );
+    expect((await session.call("get_listing", { handle: "alice", slug: "huge" })).text).toContain(
+      "The API response is larger than 4194304 bytes",
+    );
+    expect(fake.requests.map((request) => request.redirect)).toEqual(Array(4).fill("error"));
   });
 });
