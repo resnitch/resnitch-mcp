@@ -19,11 +19,15 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 ## Layout
 
-| Path            | Holds                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `src/index.ts`  | The bin: serves the server over stdio.                                                |
-| `src/server.ts` | Builds the server and registers the tools.                                            |
-| `test/`         | Vitest tests. `e2e.test.ts` starts the built bin and talks to it with the SDK client. |
+| Path            | Holds                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`  | The bin: serves the server over stdio.                                                                                                                     |
+| `src/server.ts` | Builds the server and registers the tools.                                                                                                                 |
+| `src/config.ts` | Reads and checks the environment, once at startup.                                                                                                         |
+| `src/api.ts`    | The Resnitch API client and the zod schemas of its responses.                                                                                              |
+| `src/tools/`    | One file per group of tools.                                                                                                                               |
+| `src/result.ts` | Tool result helpers and the untrusted-data notice.                                                                                                         |
+| `test/`         | Vitest tests. `fake-api.ts` is the fake API, `harness.ts` connects an SDK client to a server in memory, and `e2e.test.ts` starts the built bin over stdio. |
 
 ## Code rules
 
