@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it replaces. Each push to main has
+# its own group (the commit SHA), so a run on main is never cancelled or replaced.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Every check shares one job because GitHub bills every job rounded up to a
+  # whole minute. Each check is its own step and runs even when an earlier check
+  # failed, so the log names every failure. Docs-only changes run the secret
+  # scan only.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A pull request is compared with its base (the first parent of the merge
+      # commit CI checks out), a push to main with the commit before it. Markdown
+      # and docs/ count as docs. Without a usable base, every check runs.
+      - name: Changed paths
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base=HEAD^1; else base=$BEFORE; fi
+          code=false
+          if ! files=$(git diff --name-only --no-renames "$base" HEAD); then
+            echo "Cannot compare with '$base', so every check runs."
+            files=.github/workflows/ci.yml
+          fi
+          while IFS= read -r f; do
+            case $f in
+              '' | docs/* | *.md) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          printf 'code=%s\n' "$code" | tee -a "$GITHUB_OUTPUT"
+      # Static analysis with Semgrep's free community rules. It runs before the
+      # install so it scans the checkout only. Dependabot does not bump this
+      # image: update the tag and digest by hand.
+      - name: Static analysis (semgrep)
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
+            semgrep scan --config p/default --error --metrics off
+      # Installs the pnpm version pinned in package.json and caches its store,
+      # keyed by the lockfile.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        with:
+          cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        with:
+          node-version-file: .node-version
+      - name: Install
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        run: pnpm lint
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        run: pnpm typecheck
+      - name: Test
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        run: pnpm test
+      - name: Build
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        run: pnpm build
+      - name: Audit
+        if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
+        run: pnpm audit --audit-level high
+      # Scans the commits of the push or pull request. --no-verification keeps
+      # found credentials from being sent to the services they belong to.
+      - name: Secrets (trufflehog)
+        if: ${{ !cancelled() }}
+        uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821 # v3.100.2
+        with:
+          extra_args: --no-verification
+          # The image tag. Without it the action runs :latest. Dependabot bumps the
+          # SHA above but not this line: keep the two on the same release.
+          version: 3.100.2
