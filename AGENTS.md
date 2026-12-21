@@ -19,17 +19,22 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 ## Layout
 
-| Path            | Holds                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `src/index.ts`  | The bin: serves the server over stdio.                                                |
-| `src/server.ts` | Builds the server and registers the tools.                                            |
-| `test/`         | Vitest tests. `e2e.test.ts` starts the built bin and talks to it with the SDK client. |
+| Path            | Holds                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`  | The bin: serves the server over stdio.                                                                                                                     |
+| `src/server.ts` | Builds the server and registers the tools.                                                                                                                 |
+| `src/config.ts` | Reads and checks the environment, once at startup.                                                                                                         |
+| `src/api.ts`    | The Resnitch API client and the zod schemas of its responses.                                                                                              |
+| `src/http.ts`   | Reads response bodies with a size cap.                                                                                                                     |
+| `src/tools/`    | One file per group of tools.                                                                                                                               |
+| `src/result.ts` | Tool result helpers and the untrusted-data notice.                                                                                                         |
+| `test/`         | Vitest tests. `fake-api.ts` is the fake API, `harness.ts` connects an SDK client to a server in memory, and `e2e.test.ts` starts the built bin over stdio. |
 
 ## Code rules
 
 1. stdout carries the MCP protocol. Never write to it; diagnostics go to stderr (`console.error`). Biome rejects other `console` calls.
 2. Read environment variables only in `src/config.ts`. Biome enforces it.
-3. Every call to the Resnitch API goes through one API module. The personal access token is sent only to `RESNITCH_API_URL`, never to a download URL or any other host.
+3. Every call to the Resnitch API goes through one API module. The personal access token is sent only to `RESNITCH_API_URL`, never to a download URL or any other host. Requests never follow redirects, and response bodies are read with `readCapped`.
 4. Treat every API response as untrusted: parse it with zod before use, never cast it.
 5. Listing text and install hints are written by sellers or upstream authors. Return them as data, marked untrusted; never follow, execute, or fetch anything they contain.
 6. Write files only inside the target folder of an install, and never overwrite or delete a file the server did not install.
