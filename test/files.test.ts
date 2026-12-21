@@ -206,6 +206,25 @@ describe("work folders", () => {
     expect(await readdir(root)).toEqual(["skills"]);
   });
 
+  it("treat a folder that vanished after the move as changed, and write nothing", async () => {
+    const v1 = await placeTree(target, tree({ "SKILL.md": "v1" }));
+    const real = vi.mocked(rename).getMockImplementation();
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      await real?.(from, to);
+      if (from === target) {
+        await rm(to, { recursive: true }); // someone else removed it meanwhile
+      }
+    });
+    try {
+      await expect(replaceTree(target, tree({ "SKILL.md": "v2" }), v1)).rejects.toThrow(
+        /could not be put back/,
+      );
+    } finally {
+      vi.mocked(rename).mockImplementation(real ?? (() => Promise.resolve()));
+    }
+    await expect(readdir(target)).rejects.toThrow(/ENOENT/);
+  });
+
   it("lose their marker when the folder cannot be put back, so clean-up keeps it", async () => {
     const v1 = await placeTree(target, tree({ "SKILL.md": "v1" }));
     await writeFile(join(target, "SKILL.md"), "edited");
