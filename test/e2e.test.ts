@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,9 @@ const market = new Market();
 market.api.on("GET", /^\/api\/v1\/listings$/, () => ok([listing()], listMeta(1, 20, 0)));
 market.add({ slug: "code-review" }, [{ semver: "1.0.0", zip: skillZip("review", "v1") }]);
 
+const leftover = `.resnitch-staging-${randomUUID()}`;
+const foreign = `.resnitch-old-${randomUUID()}`;
+
 let api: Awaited<ReturnType<Market["api"]["listen"]>>;
 let client: Client;
 // The server's home folder: manifests and user-scope installs go under it.
@@ -27,6 +30,11 @@ let home: string;
 
 beforeAll(async () => {
   home = await mkdtemp(join(tmpdir(), "resnitch-e2e-"));
+  // What a crashed server leaves: a marked work folder, and one it did not make.
+  await mkdir(join(home, ".claude", leftover, "tree"), { recursive: true });
+  await writeFile(join(home, ".claude", leftover, ".resnitch-work"), "");
+  await writeFile(join(home, ".claude", leftover, "tree", "SKILL.md"), "half written");
+  await mkdir(join(home, ".claude", foreign));
   api = await market.api.listen();
   // Named like Claude Code, so the server picks Claude Code's skills folder.
   client = new Client({ name: "claude-code", version: "2.9.0" });
@@ -40,6 +48,7 @@ beforeAll(async () => {
         RESNITCH_API_URL: api.url,
         RESNITCH_TOKEN: testToken,
       },
+      cwd: home,
     }),
   );
 });
@@ -59,6 +68,10 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 }
 
 describe("the bin over stdio", () => {
+  it("removed the work folder a crashed server left, and only that one", async () => {
+    expect(await readdir(join(home, ".claude"))).toEqual([foreign]);
+  });
+
   it("identifies itself and lists its tools", async () => {
     expect(client.getServerVersion()).toMatchObject({ name: "resnitch", version: pkg.version });
     const { tools } = await client.listTools();
