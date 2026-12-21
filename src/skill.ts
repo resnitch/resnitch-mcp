@@ -38,13 +38,16 @@ export function upstreamStep(type: LibraryEntry["listing"]["type"]): string {
 }
 
 // Curated install facts come from the curated dataset through the API. They are
-// checked before an agent sees them, so a bad value cannot steer it to another
-// repository, commit or folder.
+// checked before an agent sees them, mirroring the API's own check
+// (resnitch-api internal/app/services/catalog/curated_install.go checkInstall:
+// unknown keys refused) and stricter where a value names a repository, commit,
+// ref or path, so a bad value cannot steer the agent elsewhere.
 const githubRepo = z
   .string()
   .regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/)
   .refine((repo) => !repo.endsWith("/.") && !repo.endsWith("/.."));
 const commit = z.string().regex(/^[0-9a-f]{40}$/);
+const gitRef = z.string().regex(/^(?!-)[A-Za-z0-9._/-]{1,255}$/);
 const repoPath = z.string().refine((path) => {
   try {
     checkName(path);
@@ -53,28 +56,62 @@ const repoPath = z.string().refine((path) => {
     return false;
   }
 });
-const upstreamHints = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("skill"),
-    repo: githubRepo,
-    ref: z.string().max(255),
-    tree_sha: commit,
-    path: repoPath,
-    skill_paths: z.array(repoPath).max(500),
-    requires: z.array(z.record(z.string(), z.unknown())).optional(),
-  }),
-  z.looseObject({
+const pkgRef = z.strictObject({
+  registry: z.enum(["npm", "pypi", "oci"]),
+  name: z.string().min(1),
+  version_seen: z.string().nullish(),
+  license: z.string().nullish(),
+  bin: z.boolean().nullish(),
+  digest: z.string().nullish(),
+  command: z.string().optional(),
+});
+const skillHints = z.strictObject({
+  kind: z.literal("skill"),
+  repo: githubRepo,
+  ref: gitRef,
+  tree_sha: commit,
+  path: repoPath,
+  skill_paths: z.array(repoPath).min(1).max(500),
+  requires: z.array(pkgRef).optional(),
+});
+const mcpHints = z.strictObject({
+  kind: z.literal("mcp"),
+  registry_name: z.string().nullish(),
+  registry_version: z.string().nullish(),
+  packages: z.array(pkgRef),
+  remotes: z.array(
+    z.strictObject({ transport: z.string().min(1), url: z.url({ protocol: /^https$/ }) }),
+  ),
+  required_env: z.array(z.string()),
+});
+const pluginHints = z
+  .strictObject({
     kind: z.literal("plugin"),
-    marketplace_repo: githubRepo,
-    marketplace_sha: commit,
-  }),
-  z.looseObject({ kind: z.literal("mcp") }),
-]);
+    marketplace: z.string().min(1).nullish(),
+    marketplace_repo: githubRepo.optional(),
+    marketplace_sha: commit.optional(),
+    plugin: z.string().min(1),
+    source: z.unknown().optional(),
+    installer: pkgRef.nullish(),
+  })
+  // Either a marketplace to add the plugin from, or a package that installs it.
+  .refine((p) => (p.marketplace == null) !== (p.installer == null));
 
-/** A curated listing's install facts, checked; throws when they do not hold. */
-export function checkedHints(ref: string, hints: Record<string, unknown> | undefined) {
-  const parsed = upstreamHints.safeParse(hints);
-  if (!parsed.success) {
+const hintsByType: Record<string, z.ZodType> = {
+  skill: skillHints,
+  mcp_package: mcpHints.refine((m) => m.packages.length + m.remotes.length > 0),
+  mcp_remote: mcpHints.refine((m) => m.remotes.length > 0),
+  plugin: pluginHints,
+};
+
+/** A curated listing's install facts for its type, checked; throws when they do not hold. */
+export function checkedHints(
+  type: string,
+  ref: string,
+  hints: Record<string, unknown> | undefined,
+): unknown {
+  const parsed = hintsByType[type]?.safeParse(hints);
+  if (parsed?.success !== true) {
     throw new Error(
       `The install facts of ${ref} are not valid; nothing to install. Report the listing to Resnitch.`,
     );

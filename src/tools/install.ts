@@ -132,7 +132,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
             kind: "upstream",
             type: entry.listing.type,
             source_url: entry.install.source_url,
-            hints: checkedHints(ref, entry.install.hints),
+            hints: checkedHints(entry.listing.type, ref, entry.install.hints),
             skills_folder: entry.listing.type === "skill" ? root : undefined,
             next_step: upstreamStep(entry.listing.type),
           });
