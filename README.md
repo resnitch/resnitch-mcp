@@ -179,6 +179,10 @@ To try a local build in your agent, use `node /absolute/path/to/resnitch-mcp/dis
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [AGENTS.md](AGENTS.md) for the code rules.
 
+## Releases
+
+Versions come from [release-please](https://github.com/googleapis/release-please) release PRs. Merging one tags the version, and GitHub Actions publishes it to npm with [provenance](https://docs.npmjs.com/generating-provenance-statements). `0.1.0` was published by hand before this was set up, so it has no provenance. What changed in each version is in [CHANGELOG.md](CHANGELOG.md), and the maintainer steps are in [docs/RELEASING.md](docs/RELEASING.md).
+
 ## License
 
 [MIT](LICENSE)
