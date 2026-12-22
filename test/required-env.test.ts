@@ -7,7 +7,7 @@ import { connect, testToken } from "./harness.ts";
 import { Market } from "./market.ts";
 
 // resnitch-api internal/app/services/catalog/curated_install.go loaderEnv,
-// copied as it is there (after resnitch-api#167). When the API's list changes,
+// copied as it is there (after resnitch-api#167 at 553cb4b). When the API's list changes,
 // change it here and in src/skill.ts; a name missing from src/skill.ts fails below.
 const api = {
   names: [
@@ -19,28 +19,33 @@ const api = {
     "SSL_CERT_DIR",
     "CONTAINER_HOST",
     "REGISTRY_AUTH_FILE",
-    "OPENSSL_CONF",
-    "OPENSSL_MODULES",
-    "OPENSSL_ENGINES",
     "BROWSER",
-    "EDITOR",
     "VISUAL",
-    "PAGER",
     "JAVA_TOOL_OPTIONS",
     "_JAVA_OPTIONS",
+    "JDK_JAVA_OPTIONS",
     "PERL5OPT",
     "PERL5LIB",
+    "PERLLIB",
     "RUBYOPT",
     "RUBYLIB",
     "GCONV_PATH",
     "ZDOTDIR",
     "TMPDIR",
+    "TMP",
+    "TEMP",
     "SSLKEYLOGFILE",
+    "LESSOPEN",
+    "SHELLOPTS",
+    "PS4",
+    "PSMODULEPATH",
+    "COMSPEC",
+    "PATHEXT",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
   ],
-  // Compared in any case, as Windows reads them. The upper-case name grammar
-  // refuses other cases first, so only the upper-case names are testable here.
-  windowsNames: ["COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA"],
-  suffixes: ["_PROXY", "_CA_BUNDLE"],
+  suffixes: ["_PROXY", "_CA_BUNDLE", "PAGER", "EDITOR", "ASKPASS"],
   prefixes: [
     "NPM_CONFIG_",
     "UV_",
@@ -54,6 +59,7 @@ const api = {
     "COREPACK_",
     "DOCKER_",
     "CONTAINERS_",
+    "OPENSSL_",
   ],
 };
 
@@ -71,9 +77,13 @@ const check = (required_env: string[]) =>
 describe("required_env", () => {
   it.each([
     ...api.names,
-    ...api.windowsNames,
     ...api.suffixes.flatMap((suffix) => [`HTTPS${suffix}`, suffix]),
     ...api.prefixes.flatMap((prefix) => [`${prefix}OPTIONS`, prefix]),
+    // Names the API's reviewer found honoured.
+    "MANPAGER",
+    "SSH_ASKPASS",
+    "SUDO_ASKPASS",
+    "OPENSSL_CONF",
   ])("refuses %s, as the API does", (name) => {
     expect(check(["GITHUB_TOKEN", name])).toEqual({
       hints: mcp(["GITHUB_TOKEN"]),
@@ -88,6 +98,10 @@ describe("required_env", () => {
     ["a name that starts with a digit", "1TOKEN"],
     ["an empty name", ""],
     ["a name over 100 characters", "T".repeat(101)],
+    // Windows reads names in any case; the grammar refuses every case variant.
+    ["a case variant of PATH", "Path"],
+    ["a case variant of COMSPEC", "ComSpec"],
+    ["a case variant of PATHEXT", "pathext"],
   ])("refuses %s, as the API does", (_, name) => {
     expect(check([name]).refused).toEqual([name]);
   });
@@ -104,11 +118,17 @@ describe("required_env", () => {
       "NODEJS_KEY",
       "MY_NODE_URL",
       "PYTORCH_HOME",
-      "MY_EDITOR",
       "PAGER_DUTY_KEY",
       "TMPDIR_NAME",
       "JAVA_HOME_URL",
       "APPDATA_URL",
+      "PATHEXT_X",
+      "EDITOR_URL",
+      "ASKPASS_HOST",
+      "OPENSSL",
+      "TMP_BUCKET",
+      "TEMPLATE_ID",
+      "PS4_HOST",
       "T".repeat(100),
     ];
     expect(check(names)).toEqual({ hints: mcp(names), refused: [] });

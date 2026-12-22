@@ -88,27 +88,35 @@ const loaderNames = new Set([
   "SSL_CERT_DIR",
   "CONTAINER_HOST",
   "REGISTRY_AUTH_FILE",
-  "OPENSSL_CONF",
-  "OPENSSL_MODULES",
-  "OPENSSL_ENGINES",
   "BROWSER",
-  "EDITOR",
   "VISUAL",
-  "PAGER",
   "JAVA_TOOL_OPTIONS",
   "_JAVA_OPTIONS",
+  "JDK_JAVA_OPTIONS",
   "PERL5OPT",
   "PERL5LIB",
+  "PERLLIB",
   "RUBYOPT",
   "RUBYLIB",
   "GCONV_PATH",
   "ZDOTDIR",
   "TMPDIR",
+  "TMP",
+  "TEMP",
   "SSLKEYLOGFILE",
+  "LESSOPEN",
+  "SHELLOPTS",
+  "PS4",
+  "PSMODULEPATH",
+  // Windows reads names in any case, but the name grammar takes upper case
+  // only, so a case variant such as "Path" never gets this far.
+  "COMSPEC",
+  "PATHEXT",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
 ]);
-// Windows reads environment variable names in any case.
-const windowsNames = new Set(["COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA"]);
-const loaderSuffixes = ["_PROXY", "_CA_BUNDLE"];
+const loaderSuffixes = ["_PROXY", "_CA_BUNDLE", "PAGER", "EDITOR", "ASKPASS"];
 const loaderPrefixes = [
   "NPM_CONFIG_",
   "UV_",
@@ -122,6 +130,7 @@ const loaderPrefixes = [
   "COREPACK_",
   "DOCKER_",
   "CONTAINERS_",
+  "OPENSSL_",
 ];
 
 /** Whether a listing may ask the user to set the variable `name`, as the API decides. */
@@ -129,7 +138,6 @@ function listingEnv(name: string): boolean {
   return (
     /^[A-Z_][A-Z0-9_]{0,99}$/.test(name) &&
     !loaderNames.has(name) &&
-    !windowsNames.has(name.toUpperCase()) &&
     !loaderSuffixes.some((suffix) => name.endsWith(suffix)) &&
     !loaderPrefixes.some((prefix) => name.startsWith(prefix))
   );
