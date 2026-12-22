@@ -53,6 +53,14 @@ describe("upstreamStep", () => {
     expect(upstreamStep("plugin")).toContain("hints.marketplace is set");
     expect(upstreamStep("plugin")).toContain("show the user hints.installer.command");
   });
+
+  // npx and uvx may run a same-name program from the folder they start in.
+  it("tells the agent to run packages from a neutral folder", () => {
+    expect(upstreamStep("plugin")).toContain("from a neutral folder such as the user's home");
+    expect(upstreamStep("mcp_package")).toContain(
+      "set it to a neutral folder such as the user's home, not the project",
+    );
+  });
 });
 
 describe("checkedHints", () => {
@@ -110,9 +118,9 @@ describe("package commands", () => {
     (check("plugin", installer(pkg))() as { installer: { command: string } }).installer.command;
 
   it("ends the runner's options before the package spec", () => {
-    expect(command({ registry: "npm", name: "@scope/tool", command: "npx -y @scope/tool" })).toBe(
-      "npx -y -- @scope/tool",
-    );
+    expect(
+      command({ registry: "npm", name: "@scope/tool", command: "npx -y @scope/tool@1.2.0" }),
+    ).toBe("npx -y -- @scope/tool@1.2.0");
     expect(
       command({ registry: "pypi", name: "mcp-fetch", command: "uvx mcp-fetch@1.2 serve" }),
     ).toBe("uvx -- mcp-fetch@1.2 serve");
@@ -152,6 +160,8 @@ describe("package commands", () => {
     ["another package", "npm", "x", "npx -y y"],
     ["a longer package name", "npm", "x", "npx -y xy"],
     ["a version that is an archive", "npm", "x", "npx -y x@1.0.tgz"],
+    ["no version for npm", "npm", "x", "npx -y x install"],
+    ["a PyPI version uvx reads as a path", "pypi", "x", "uvx x@stable"],
     ["another runner", "npm", "x", "npm exec x"],
     ["npx without -y", "npm", "x", "npx x"],
     ["the npm runner for pypi", "pypi", "x", "npx -y x"],
@@ -165,12 +175,14 @@ describe("package commands", () => {
 
 describe("package facts", () => {
   const facts = (extra: object) =>
-    check("mcp_package", { ...mcp, packages: [{ registry: "npm", name: "x", ...extra }] });
+    check("mcp_package", {
+      ...mcp,
+      packages: [{ registry: "npm", name: "x", version_seen: "1.0.0", ...extra }],
+    });
 
   it.each([
     ["version_seen", "4.0.0-beta.14"],
     ["version_seen", "2026.12.18"],
-    ["version_seen", null],
     ["license", "Apache-2.0 AND MIT"],
     ["license", "GPL-3.0-or-later"],
     ["license", "SEE LICENSE IN LICENSE"],
@@ -196,6 +208,56 @@ describe("package facts", () => {
     ["digest", `sha256:${"A".repeat(64)}`],
   ])("refuses %s %j", (key, value) => {
     expect(facts({ [key]: value })).toThrow("not valid");
+  });
+});
+
+describe("versions the runner fetches from the registry", () => {
+  // The cases of resnitch-api#159 (TestNewCuratedListing_RunnerVersions): uvx
+  // reads a PyPI version other than PEP 440 or "latest" as a local path, and
+  // npx runs a same-name bin from the user's project for a bare npm name.
+  const installer = (registry: string, version: string | null, command?: string) =>
+    check("plugin", {
+      ...npmPlugin,
+      plugin: "pdf",
+      installer: { registry, name: "pdf", version_seen: version, command },
+    });
+
+  it.each(["stable", "main", "LATEST", "Latest", "1.0-final", "foo"])(
+    "refuses the PyPI version %j",
+    (v) => {
+      expect(installer("pypi", v)).toThrow("not valid");
+      expect(installer("pypi", "1.0.0", `uvx pdf@${v} serve`)).toThrow("not valid");
+    },
+  );
+
+  it.each([
+    "1.0.0",
+    "v1.0",
+    "1.0rc1",
+    "1.0.post1",
+    "latest",
+    "2026.12.18",
+    "1.0.0-beta.14",
+    "1.0.dev3",
+    "1.0+local.1",
+  ])("accepts the PyPI version %j", (v) => {
+    expect(installer("pypi", v)).not.toThrow();
+    expect(installer("pypi", "1.0.0", `uvx pdf@${v} serve`)).not.toThrow();
+  });
+
+  it("accepts a PyPI package without a version", () => {
+    expect(installer("pypi", null, "uvx pdf serve")).not.toThrow();
+    expect(installer("pypi", null)).not.toThrow();
+  });
+
+  it("refuses an npm package without a version", () => {
+    expect(installer("npm", null)).toThrow("not valid");
+    expect(installer("npm", "1.0.0", "npx -y pdf install")).toThrow("not valid");
+  });
+
+  it.each(["1.0.0", "latest", "next", "4.0.0-beta.14"])("accepts the npm version %j", (v) => {
+    expect(installer("npm", v)).not.toThrow();
+    expect(installer("npm", null, `npx -y pdf@${v} install`)).not.toThrow();
   });
 });
 

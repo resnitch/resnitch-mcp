@@ -31,9 +31,9 @@ export function upstreamStep(type: LibraryEntry["listing"]["type"]): string {
     case "skill":
       return "Nothing was downloaded. To install it, copy the folder hints.path of the GitHub repository hints.repo at hints.ref, after checking that the tree there is hints.tree_sha, into skills_folder, once the user agrees.";
     case "plugin":
-      return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree.";
+      return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree, from a neutral folder such as the user's home, not the project.";
     default:
-      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. refused_env lists names this server left out; never ask the user to set them. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host.";
+      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. refused_env lists names this server left out; never ask the user to set them. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host. When the client supports a working directory for the server, set it to a neutral folder such as the user's home, not the project.";
   }
 }
 
@@ -86,6 +86,20 @@ const license = z
   .string()
   .max(100)
   .refine((l) => spdx.test(l) || /^SEE LICENSE IN [A-Za-z0-9._-]{1,100}$/.test(l));
+// A PEP 440 version, the API's pep440 with \d for [0-9]; uvx reads any other "@version"
+// but "latest" as a local path.
+const pep440 =
+  // eslint-disable-next-line sonarjs/regex-complexity -- the API's pattern as it is, so the two stay in step
+  /^v?\d+(\.\d+)*([-_.]?(a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?(-\d+|[-_.]?(post|rev|r)[-_.]?\d*)?([-_.]?dev[-_.]?\d*)?(\+[a-z0-9]+([-_.][a-z0-9]+)*)?$/i;
+
+/**
+ * Whether v, after "@", is a version the registry's runner fetches from the
+ * registry, as the API's runnerVersion decides: no archive name, and for PyPI
+ * only "latest" or a PEP 440 version.
+ */
+function runnerVersion(registry: string, v: string): boolean {
+  return version.safeParse(v).success && (registry !== "pypi" || v === "latest" || pep440.test(v));
+}
 
 // The runner a registry's command starts with, as the API allows it. Nothing
 // else may run a package; oci has no command.
@@ -97,7 +111,9 @@ const specTail = /^(@[A-Za-z0-9][A-Za-z0-9.+_-]*)?( [A-Za-z0-9][A-Za-z0-9._=-]*)
  * The package's command with "--" after the runner's options, so nothing after
  * it is read as one (`npx -- <pkg>[@<version>] [args...]` in `npm exec --help`;
  * uvx takes "--" the same way). Undefined unless the command is the registry's
- * runner, the package at an optional version, and plain arguments.
+ * runner, the package at a version the runner fetches (required for npm, as
+ * npx runs a same-name bin from the user's project for a bare name), and plain
+ * arguments.
  */
 function endOptions(registry: string, name: string, command: string): string | undefined {
   const runner = runners[registry];
@@ -106,9 +122,9 @@ function endOptions(registry: string, name: string, command: string): string | u
   }
   const spec = command.slice(runner.length + 1);
   const [pkg = ""] = spec.split(" ", 1);
-  return specTail.test(spec.slice(name.length)) && !archive.test(pkg)
-    ? `${runner} -- ${spec}`
-    : undefined;
+  const versioned =
+    pkg === name ? registry !== "npm" : runnerVersion(registry, pkg.slice(name.length + 1));
+  return specTail.test(spec.slice(name.length)) && versioned ? `${runner} -- ${spec}` : undefined;
 }
 
 const pkgRef = z
@@ -125,6 +141,11 @@ const pkgRef = z
     command: z.string().optional(),
   })
   .refine((p) => packageNames[p.registry](p.name) && !archive.test(p.name))
+  .refine((p) => p.version_seen == null || runnerVersion(p.registry, p.version_seen))
+  // Clients run name@version_seen when there is no command, and npx runs a
+  // same-name bin from the user's project first for a bare name, so an npm
+  // package needs one or the other, as the API requires.
+  .refine((p) => p.registry !== "npm" || p.version_seen != null || p.command !== undefined)
   .transform((p, ctx) => {
     if (p.command === undefined) {
       return p;
