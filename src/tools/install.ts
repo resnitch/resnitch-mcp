@@ -16,7 +16,7 @@ import {
 import { readManifest, updateManifest } from "../manifest.ts";
 import { withoutLocalRemotes } from "../remotes.ts";
 import { json, untrusted } from "../result.ts";
-import { checkedHints, skillName, upstreamStep } from "../skill.ts";
+import { checkedHints, skillName, upstreamStep, withoutLoaderEnv } from "../skill.ts";
 import { listingRef } from "./catalog.ts";
 import { installedFor } from "./installed.ts";
 
@@ -128,11 +128,8 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         }
         if (entry.install?.kind === "upstream") {
           const { type } = entry.listing;
-          const { hints, refused } = await withoutLocalRemotes(
-            type,
-            ref,
-            checkedHints(type, ref, entry.install.hints),
-          );
+          const env = withoutLoaderEnv(checkedHints(type, ref, entry.install.hints));
+          const { hints, refused } = await withoutLocalRemotes(type, ref, env.hints);
           return json({
             notice: untrusted,
             claimed,
@@ -140,7 +137,8 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
             type,
             source_url: entry.install.source_url,
             hints,
-            refused_remotes: refused.length > 0 ? refused : undefined,
+            refused_remotes: unlessEmpty(refused),
+            refused_env: unlessEmpty(env.refused),
             skills_folder: type === "skill" ? root : undefined,
             next_step: upstreamStep(type),
           });
@@ -300,4 +298,9 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         return json({ removed: old.path });
       }),
   );
+}
+
+/** list, or undefined when it is empty, so the key is left out of the result. */
+function unlessEmpty<T>(list: T[]): T[] | undefined {
+  return list.length > 0 ? list : undefined;
 }
