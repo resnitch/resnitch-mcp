@@ -81,12 +81,12 @@ Other MCP clients work the same way: run `npx -y @resnitch/mcp` over stdio and p
 
 ## Personal access token
 
-A token page in the Resnitch app is coming. Until then, create a token with the API. You need an account with a password: one created with Google has none, so it cannot sign in this way. The steps use `curl` and [`jq`](https://jqlang.org).
+A token page in the Resnitch app is coming. Until then, create a token with the API. You need an account with a password: one created with Google has none until you set one with Forgot password. The steps use `curl` and [`jq`](https://jqlang.org).
 
 ```sh
 # Sign in. The password is not echoed and stays out of your shell history.
 printf 'Email: '; read -r EMAIL
-printf 'Password: '; stty -echo; read -r PASSWORD; stty echo; echo
+printf 'Password: '; stty -echo; IFS= read -r PASSWORD; stty echo; echo
 ACCESS_TOKEN=$(jq -n --arg email "$EMAIL" --arg password "$PASSWORD" '{email: $email, password: $password}' |
   curl -s -X POST https://api.resnitch.com/api/v1/auth/login -H "Content-Type: application/json" -d @- |
   jq -r .data.access_token)
@@ -100,7 +100,7 @@ curl -s -X POST https://api.resnitch.com/api/v1/tokens \
 unset ACCESS_TOKEN
 ```
 
-If `ACCESS_TOKEN` is `null`, the email or password was wrong. `expires_in_days` is 1 to 365, and a token cannot be renewed. Give it only the scopes you need:
+If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account uses two-factor authentication, which this sign-in does not handle. `expires_in_days` is 1 to 365, and a token cannot be renewed. Give it only the scopes you need:
 
 | Scope           | Lets the agent                                             |
 | --------------- | ---------------------------------------------------------- |
