@@ -131,7 +131,7 @@ What it installed is recorded in `~/.resnitch/manifests/<client>.json`.
 - **Verified downloads.** Each zip is checked against its SHA-256 hash, then unpacked in memory with checks on paths, file types and sizes, and moved into place in one step.
 - **Your files stay yours.** Install, update and uninstall stop if a folder was not created by this server, or if a file in it was added, changed or removed since the install.
 - **Checked install details.** Package names, versions, environment variables and remote server addresses from curated listings are checked before your agent sees them. Anything unsafe is left out or refused, with the reason.
-- **One destination for your token.** It goes only to the Resnitch API, over HTTPS.
+- **One destination for your token.** It goes only to the API at `RESNITCH_API_URL`, over HTTPS.
 
 The full list of checks, and what each one refuses, is in [How the server works](docs/how-it-works.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 

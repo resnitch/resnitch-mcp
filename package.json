@@ -41,7 +41,6 @@
     "format": "biome check --write . && eslint . --fix",
     "typecheck": "tsc",
     "test": "tsdown --logLevel warn && vitest run",
-    "prepare": "husky",
     "prepack": "tsdown"
   },
   "lint-staged": {

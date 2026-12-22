@@ -6,7 +6,7 @@ This repo follows the org rules in [resnitch/rules](https://github.com/resnitch/
 
 Requires Node.js 26 (see `.node-version`) and pnpm, at the version pinned in `package.json`. Node.js 26 no longer ships Corepack: install it with `npm install --global corepack`, then `corepack enable` installs that pnpm.
 
-1. `pnpm install`. It also installs the Git hooks: lint-staged on commit, and commitlint on the commit message.
+1. `pnpm install`, then `pnpm exec husky` once to install the Git hooks: lint-staged on commit, and commitlint on the commit message. The hooks are not installed by a `prepare` script, because npm would ship that script in the published package and warn every buyer about it.
 2. `pnpm test` builds the bin and runs every test, including one that starts the bin over stdio.
 3. To try it in an agent, point the agent at `node <repo>/dist/index.mjs` (see the README's Development section) and set `RESNITCH_API_URL` to a local API if you run one.
 
