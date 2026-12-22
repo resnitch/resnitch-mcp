@@ -20,10 +20,10 @@ You need Node.js 22.2 or later.
 **Claude Code**
 
 ```sh
-claude mcp add --transport stdio --scope user --env RESNITCH_TOKEN=rsn_pat_... resnitch -- npx -y @resnitch/mcp
+claude mcp add --env RESNITCH_TOKEN=rsn_pat_... --transport stdio --scope user resnitch -- npx -y @resnitch/mcp
 ```
 
-Searching the catalog works without a token. You need one to install from your library. See [Personal access token](#personal-access-token).
+Replace `rsn_pat_...` with your token. The server stops if the token is not a valid one, so to search only, leave `--env RESNITCH_TOKEN=...` out: searching the catalog works without a token. You need one to install from your library. See [Personal access token](#personal-access-token).
 
 <details>
 <summary><strong>Claude Code, per project (<code>.mcp.json</code>)</strong></summary>
