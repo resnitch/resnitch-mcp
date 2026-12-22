@@ -198,3 +198,64 @@ describe("package facts", () => {
     expect(facts({ [key]: value })).toThrow("not valid");
   });
 });
+
+describe("names and versions that read as a local file", () => {
+  // The table of resnitch-api#159 (tests/unit/services/catalog_curated_local_file_test.go).
+  const runners = { npm: "npx -y", pypi: "uvx" };
+  const exts = [
+    ".tgz",
+    ".tar",
+    ".tar.gz",
+    ".whl",
+    ".zip",
+    ".tbz",
+    ".txz",
+    ".tlz",
+    ".tar.bz2",
+    ".tar.xz",
+    ".tar.zst",
+    ".tar.lz",
+    ".tar.lzma",
+  ];
+  const installer = (registry: string, name: string, version: string, command?: string) =>
+    check("plugin", {
+      ...npmPlugin,
+      plugin: "pdf",
+      installer: { registry, name, version_seen: version, command },
+    });
+  const cases = exts.flatMap((ext) =>
+    [ext, ext.toUpperCase()].flatMap((e) =>
+      Object.entries(runners).map(([registry, runner]) => [registry, e, runner] as const),
+    ),
+  );
+
+  it.each(cases)("refuses %s %s in the name, version_seen and command", (registry, ext, runner) => {
+    expect(installer(registry, `pdf${ext}`, "1.0.0")).toThrow("not valid");
+    expect(installer(registry, "pdf", `1.0${ext}`)).toThrow("not valid");
+    expect(installer(registry, "pdf", "1.0.0", `${runner} pdf@1.0${ext} install`)).toThrow(
+      "not valid",
+    );
+  });
+
+  it("refuses npm's tar-any-character-gz form", () => {
+    expect(installer("npm", "pdf.tar_gz", "1.0.0")).toThrow("not valid");
+    expect(installer("npm", "pdf.tar-gz", "1.0.0")).toThrow("not valid");
+  });
+
+  it.each(
+    [
+      "zip",
+      "tar",
+      "whl-tools",
+      "pdf.tarball",
+      "pdf.gz",
+      "pdf.zipper",
+      "pdf-zip",
+      "pdf.mcp",
+    ].flatMap((name) =>
+      Object.entries(runners).map(([registry, runner]) => [registry, name, runner]),
+    ),
+  )("accepts the %s look-alike %s", (registry, name, runner) => {
+    expect(installer(registry, name, "1.0.0", `${runner} ${name}@1.0.0 install`)).not.toThrow();
+  });
+});

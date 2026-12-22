@@ -69,8 +69,11 @@ const packageNames: Record<"npm" | "pypi" | "oci", (name: string) => boolean> = 
     return ociFirst.test(first) && path.length > 0 && path.every((c) => ociPath.test(c));
   },
 };
-// npx and uvx read a package spec that ends like an archive as a local file.
-const archive = /\.(tgz|tar|tar\.gz|whl|zip)$/i;
+// What npx or uvx reads as a file in the user's current folder instead of a
+// registry package, also after "@": npm takes .tgz, .tar, and "tar" + any
+// character + "gz" (its own pattern, any case); uv takes .whl and source
+// archives. The same pattern as the API's localFile (resnitch-api#159).
+const archive = /\.(tgz|tar|tar.gz|tbz|txz|tlz|tar\.(bz2|xz|zst|lz|lzma)|whl|zip)$/i;
 // A version as the API checks it, and never an archive name, so name@version
 // stays one registry spec when the agent builds a command from it.
 const version = z
