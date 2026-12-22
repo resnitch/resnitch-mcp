@@ -24,7 +24,7 @@ jobs:
       pull-requests: write # the release PR, its labels and comments
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
@@ -43,7 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          # The commit release-please tagged. A bare tag name would match a
+          # branch of the same name first.
+          ref: ${{ needs.release-please.outputs.sha }}
           persist-credentials: false
       # No dependency cache in a release job: a poisoned cache would ship.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
