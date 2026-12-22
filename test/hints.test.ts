@@ -126,6 +126,17 @@ describe("package commands", () => {
     ["pypi", "-p x", "uvx -p x"],
     ["pypi", "-p", "uvx -p x"],
     ["oci", "-v", undefined],
+    // Characters outside the registry's grammar.
+    ["pypi", "x;rm", "uvx x;rm"],
+    ["pypi", "x y", "uvx x y"],
+    ["npm", "X", "npx -y X"],
+    // Names that npx or uvx read as a local archive.
+    ["npm", "x.tgz", "npx -y x.tgz"],
+    ["npm", "x.tar.gz", "npx -y x.tar.gz"],
+    ["npm", "x.tar", "npx -y x.tar"],
+    ["pypi", "x.whl", "uvx x.whl"],
+    ["pypi", "X.ZIP", "uvx X.ZIP"],
+    ["oci", "ghcr.io/a/b.tar", undefined],
   ])("refuses the %s package name %j", (registry, name, cmd) => {
     expect(check("plugin", installer({ registry, name, command: cmd }))).toThrow("not valid");
     expect(
@@ -138,7 +149,9 @@ describe("package commands", () => {
     ["an option before the package", "npm", "x", "npx -y --package=evil x"],
     ["an option after the package", "npm", "x", "npx -y x@latest -c sh"],
     ["an option as the version", "npm", "x", "npx -y x@-c"],
-    ["another package", "npm", "x", "npx -y xy"],
+    ["another package", "npm", "x", "npx -y y"],
+    ["a longer package name", "npm", "x", "npx -y xy"],
+    ["a version that is an archive", "npm", "x", "npx -y x@1.0.tgz"],
     ["another runner", "npm", "x", "npm exec x"],
     ["npx without -y", "npm", "x", "npx x"],
     ["the npm runner for pypi", "pypi", "x", "npx -y x"],
@@ -147,5 +160,41 @@ describe("package commands", () => {
     ["any command for an image", "oci", "ghcr.io/a/b", "docker run ghcr.io/a/b"],
   ])("refuses a command with %s", (_, registry, name, cmd) => {
     expect(check("plugin", installer({ registry, name, command: cmd }))).toThrow("not valid");
+  });
+});
+
+describe("package facts", () => {
+  const facts = (extra: object) =>
+    check("mcp_package", { ...mcp, packages: [{ registry: "npm", name: "x", ...extra }] });
+
+  it.each([
+    ["version_seen", "4.0.0-beta.14"],
+    ["version_seen", "2026.12.18"],
+    ["version_seen", null],
+    ["license", "Apache-2.0 AND MIT"],
+    ["license", "GPL-3.0-or-later"],
+    ["license", "SEE LICENSE IN LICENSE"],
+    ["license", null],
+    ["digest", `sha256:${"a".repeat(64)}`],
+    ["digest", null],
+  ])("accepts %s %j", (key, value) => {
+    expect(facts({ [key]: value })).not.toThrow();
+  });
+
+  it.each([
+    // The agent builds name@version_seen when there is no command.
+    ["version_seen", "1.0.0 --registry=https://evil.example"],
+    ["version_seen", "-c"],
+    ["version_seen", ""],
+    ["version_seen", "1.0.tgz"],
+    ["version_seen", "1".repeat(65)],
+    ["license", "MIT; curl x | sh"],
+    ["license", "-c"],
+    ["license", "M".repeat(101)],
+    ["digest", "sha256:abc"],
+    ["digest", `md5:${"a".repeat(64)}`],
+    ["digest", `sha256:${"A".repeat(64)}`],
+  ])("refuses %s %j", (key, value) => {
+    expect(facts({ [key]: value })).toThrow("not valid");
   });
 });

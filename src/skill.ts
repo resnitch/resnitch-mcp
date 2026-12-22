@@ -69,6 +69,21 @@ const packageNames: Record<"npm" | "pypi" | "oci", (name: string) => boolean> = 
     return ociFirst.test(first) && path.length > 0 && path.every((c) => ociPath.test(c));
   },
 };
+// npx and uvx read a package spec that ends like an archive as a local file.
+const archive = /\.(tgz|tar|tar\.gz|whl|zip)$/i;
+// A version as the API checks it, and never an archive name, so name@version
+// stays one registry spec when the agent builds a command from it.
+const version = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$/)
+  .refine((v) => !archive.test(v));
+// An SPDX expression or npm's "SEE LICENSE IN <file>", as the API checks it.
+const spdx = /^[A-Za-z0-9][A-Za-z0-9.+-]*( (AND|OR|WITH) [A-Za-z0-9][A-Za-z0-9.+-]*)*$/;
+const license = z
+  .string()
+  .max(100)
+  .refine((l) => spdx.test(l) || /^SEE LICENSE IN [A-Za-z0-9._-]{1,100}$/.test(l));
+
 // The runner a registry's command starts with, as the API allows it. Nothing
 // else may run a package; oci has no command.
 const runners: Partial<Record<string, string>> = { npm: "npx -y", pypi: "uvx" };
@@ -87,20 +102,26 @@ function endOptions(registry: string, name: string, command: string): string | u
     return undefined;
   }
   const spec = command.slice(runner.length + 1);
-  return specTail.test(spec.slice(name.length)) ? `${runner} -- ${spec}` : undefined;
+  const [pkg = ""] = spec.split(" ", 1);
+  return specTail.test(spec.slice(name.length)) && !archive.test(pkg)
+    ? `${runner} -- ${spec}`
+    : undefined;
 }
 
 const pkgRef = z
   .strictObject({
     registry: z.enum(["npm", "pypi", "oci"]),
     name: z.string(),
-    version_seen: z.string().nullish(),
-    license: z.string().nullish(),
+    version_seen: version.nullish(),
+    license: license.nullish(),
     bin: z.boolean().nullish(),
-    digest: z.string().nullish(),
+    digest: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{64}$/)
+      .nullish(),
     command: z.string().optional(),
   })
-  .refine((p) => packageNames[p.registry](p.name))
+  .refine((p) => packageNames[p.registry](p.name) && !archive.test(p.name))
   .transform((p, ctx) => {
     if (p.command === undefined) {
       return p;
