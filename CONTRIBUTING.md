@@ -8,7 +8,7 @@ Requires Node.js 26 (see `.node-version`) and pnpm, at the version pinned in `pa
 
 1. `pnpm install`. It also installs the Git hooks: lint-staged on commit, and commitlint on the commit message.
 2. `pnpm test` builds the bin and runs every test, including one that starts the bin over stdio.
-3. To try it in an agent, point the agent at `node <repo>/dist/index.mjs` (see the README) and set `RESNITCH_API_URL` to a local API if you run one.
+3. To try it in an agent, point the agent at `node <repo>/dist/index.mjs` (see the README's Development section) and set `RESNITCH_API_URL` to a local API if you run one.
 
 ## Workflow
 
