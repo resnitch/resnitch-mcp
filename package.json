@@ -2,7 +2,7 @@
   "name": "@resnitch/mcp",
   "version": "0.0.0",
   "description": "Local MCP server for buyers: search, install and update Resnitch listings from the agent",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "bin": {

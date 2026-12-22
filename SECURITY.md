@@ -4,7 +4,7 @@
 
 Do not open an issue, pull request, or public discussion about a vulnerability.
 
-Report it privately to a repository admin and include:
+Report it privately, through [GitHub's private vulnerability reporting](https://github.com/resnitch/resnitch-mcp/security/advisories/new) or by email to support@resnitch.com, and include:
 
 - The affected tool, file, or component
 - Steps to reproduce, or a proof of concept
