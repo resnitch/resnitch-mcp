@@ -59,7 +59,10 @@ describe("checkedHints", () => {
   it("accepts every shape the curated dataset uses", () => {
     expect(check("skill", skill)()).toEqual(skill);
     expect(check("plugin", marketplacePlugin)()).toEqual(marketplacePlugin);
-    expect(check("plugin", npmPlugin)()).toEqual(npmPlugin);
+    expect(check("plugin", npmPlugin)()).toEqual({
+      ...npmPlugin,
+      installer: { ...npmPlugin.installer, command: "npx -y -- cc-safety-net@latest install" },
+    });
     expect(check("mcp_package", mcp)()).toEqual(mcp);
     expect(check("mcp_remote", { ...mcp, packages: [] })()).toMatchObject({ packages: [] });
   });
@@ -98,5 +101,51 @@ describe("checkedHints", () => {
     ["an unknown listing type", "theme", skill],
   ])("refuses %s", (_, type, hints) => {
     expect(check(type, hints)).toThrow("The install facts of resnitch/x are not valid");
+  });
+});
+
+describe("package commands", () => {
+  const installer = (pkg: object) => ({ ...npmPlugin, plugin: "p", installer: pkg });
+  const command = (pkg: object) =>
+    (check("plugin", installer(pkg))() as { installer: { command: string } }).installer.command;
+
+  it("ends the runner's options before the package spec", () => {
+    expect(command({ registry: "npm", name: "@scope/tool", command: "npx -y @scope/tool" })).toBe(
+      "npx -y -- @scope/tool",
+    );
+    expect(
+      command({ registry: "pypi", name: "mcp-fetch", command: "uvx mcp-fetch@1.2 serve" }),
+    ).toBe("uvx -- mcp-fetch@1.2 serve");
+  });
+
+  it.each([
+    // Names that a runner reads as an option: npx -c runs a shell, --package
+    // installs another package, uvx -p picks the interpreter.
+    ["npm", "-c", "npx -y -c"],
+    ["npm", "--package=evil", "npx -y --package=evil"],
+    ["pypi", "-p x", "uvx -p x"],
+    ["pypi", "-p", "uvx -p x"],
+    ["oci", "-v", undefined],
+  ])("refuses the %s package name %j", (registry, name, cmd) => {
+    expect(check("plugin", installer({ registry, name, command: cmd }))).toThrow("not valid");
+    expect(
+      check("mcp_package", { ...mcp, packages: [{ registry, name, version_seen: "1" }] }),
+    ).toThrow("not valid");
+    expect(check("skill", { ...skill, requires: [{ registry, name }] })).toThrow("not valid");
+  });
+
+  it.each([
+    ["an option before the package", "npm", "x", "npx -y --package=evil x"],
+    ["an option after the package", "npm", "x", "npx -y x@latest -c sh"],
+    ["an option as the version", "npm", "x", "npx -y x@-c"],
+    ["another package", "npm", "x", "npx -y xy"],
+    ["another runner", "npm", "x", "npm exec x"],
+    ["npx without -y", "npm", "x", "npx x"],
+    ["the npm runner for pypi", "pypi", "x", "npx -y x"],
+    ["a uvx option", "pypi", "x", "uvx --from evil x"],
+    ["a shell operator", "pypi", "x", "uvx x; curl y"],
+    ["any command for an image", "oci", "ghcr.io/a/b", "docker run ghcr.io/a/b"],
+  ])("refuses a command with %s", (_, registry, name, cmd) => {
+    expect(check("plugin", installer({ registry, name, command: cmd }))).toThrow("not valid");
   });
 });

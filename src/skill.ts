@@ -56,15 +56,62 @@ const repoPath = z.string().refine((path) => {
     return false;
   }
 });
-const pkgRef = z.strictObject({
-  registry: z.enum(["npm", "pypi", "oci"]),
-  name: z.string().min(1),
-  version_seen: z.string().nullish(),
-  license: z.string().nullish(),
-  bin: z.boolean().nullish(),
-  digest: z.string().nullish(),
-  command: z.string().optional(),
-});
+// Package names as each registry defines them, as the API checks them. None
+// starts with "-", so no name reads as a runner option. An image is a first
+// component (a host, with an optional port) and one or more path components.
+const ociFirst = /^[a-z0-9]+([._-][a-z0-9]+)*(:\d+)?$/;
+const ociPath = /^[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*$/;
+const packageNames: Record<"npm" | "pypi" | "oci", (name: string) => boolean> = {
+  npm: (name) => /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]{0,213}$/.test(name),
+  pypi: (name) => /^[A-Za-z0-9]([A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/.test(name),
+  oci: (name) => {
+    const [first = "", ...path] = name.split("/");
+    return ociFirst.test(first) && path.length > 0 && path.every((c) => ociPath.test(c));
+  },
+};
+// The runner a registry's command starts with, as the API allows it. Nothing
+// else may run a package; oci has no command.
+const runners: Partial<Record<string, string>> = { npm: "npx -y", pypi: "uvx" };
+// After the package: an optional version, then plain arguments, none an option.
+const specTail = /^(@[A-Za-z0-9][A-Za-z0-9.+_-]*)?( [A-Za-z0-9][A-Za-z0-9._=-]*)*$/;
+
+/**
+ * The package's command with "--" after the runner's options, so nothing after
+ * it is read as one (`npx -- <pkg>[@<version>] [args...]` in `npm exec --help`;
+ * uvx takes "--" the same way). Undefined unless the command is the registry's
+ * runner, the package at an optional version, and plain arguments.
+ */
+function endOptions(registry: string, name: string, command: string): string | undefined {
+  const runner = runners[registry];
+  if (runner === undefined || !command.startsWith(`${runner} ${name}`)) {
+    return undefined;
+  }
+  const spec = command.slice(runner.length + 1);
+  return specTail.test(spec.slice(name.length)) ? `${runner} -- ${spec}` : undefined;
+}
+
+const pkgRef = z
+  .strictObject({
+    registry: z.enum(["npm", "pypi", "oci"]),
+    name: z.string(),
+    version_seen: z.string().nullish(),
+    license: z.string().nullish(),
+    bin: z.boolean().nullish(),
+    digest: z.string().nullish(),
+    command: z.string().optional(),
+  })
+  .refine((p) => packageNames[p.registry](p.name))
+  .transform((p, ctx) => {
+    if (p.command === undefined) {
+      return p;
+    }
+    const command = endOptions(p.registry, p.name, p.command);
+    if (command === undefined) {
+      ctx.issues.push({ code: "custom", message: "not a runner command", input: p.command });
+      return z.NEVER;
+    }
+    return { ...p, command };
+  });
 const skillHints = z.strictObject({
   kind: z.literal("skill"),
   repo: githubRepo,
