@@ -1,5 +1,4 @@
 import * as z from "zod";
-import type { LibraryEntry } from "./api.ts";
 import { checkName } from "./zip.ts";
 
 const kebab = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -26,14 +25,19 @@ export function skillName(files: Map<string, Buffer>): string | undefined {
 }
 
 /** What the agent does with a curated listing's install hints; nothing is fetched here. */
-export function upstreamStep(type: LibraryEntry["listing"]["type"]): string {
-  switch (type) {
+export function upstreamStep(hints: Hints): string {
+  switch (hints.kind) {
     case "skill":
       return "Nothing was downloaded. To install it, copy the folder hints.path of the GitHub repository hints.repo at hints.ref, after checking that the tree there is hints.tree_sha, into skills_folder, once the user agrees.";
     case "plugin":
       return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree. Run it from an empty folder that nothing else uses, never the project: npm with npx --prefix <that folder> -y -- <package>, PyPI with uvx --directory <that folder> -- <package>. A version or a dist-tag such as @latest does not make a run from the project safe.";
-    default:
-      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. refused_env lists names this server left out; never ask the user to set them. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host. Start a package's runner in an empty folder that nothing else uses, never the project: npx --prefix <that folder> -y -- <package> for npm, uvx --directory <that folder> -- <package> for PyPI. A version or a dist-tag such as @latest does not make a run from the project safe.";
+    default: {
+      const step =
+        "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. refused_env lists names this server left out; never ask the user to set them. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host. Start a package's runner in an empty folder that nothing else uses, never the project: npx --prefix <that folder> -y -- <package> for npm, uvx --directory <that folder> -- <package> for PyPI. A version or a dist-tag such as @latest does not make a run from the project safe.";
+      return hints.packages.some((p) => p.registry === "pypi")
+        ? `${step} uvx --directory also makes that empty folder the server's working folder, so pass absolute paths in the server's arguments.`
+        : step;
+    }
   }
 }
 

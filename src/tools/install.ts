@@ -140,7 +140,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
             refused_remotes: unlessEmpty(refused),
             refused_env: unlessEmpty(env.refused),
             skills_folder: type === "skill" ? root : undefined,
-            next_step: upstreamStep(type),
+            next_step: upstreamStep(hints),
           });
         }
         const version = approvedVersion(entry);

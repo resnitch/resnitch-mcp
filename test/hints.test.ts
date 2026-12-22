@@ -50,24 +50,35 @@ const check = (type: string, hints: object) => () =>
 
 describe("upstreamStep", () => {
   it("tells the agent how to install a plugin from a marketplace or with its installer", () => {
-    expect(upstreamStep("plugin")).toContain("hints.marketplace is set");
-    expect(upstreamStep("plugin")).toContain("show the user hints.installer.command");
+    const step = upstreamStep(check("plugin", npmPlugin)());
+    expect(step).toContain("hints.marketplace is set");
+    expect(step).toContain("show the user hints.installer.command");
   });
 
   // npx and uvx may run a same-name program or read a local path from the
   // folder they start in, whatever the version.
-  it.each(["plugin", "mcp_package"])(
-    "tells the agent to run %s packages from an empty folder",
-    (type) => {
-      const step = upstreamStep(type);
-      expect(step).toContain("an empty folder that nothing else uses, never the project");
-      expect(step).toContain("npx --prefix <that folder> -y -- <package>");
-      expect(step).toContain("uvx --directory <that folder> -- <package>");
-      expect(step).toContain(
-        "a dist-tag such as @latest does not make a run from the project safe",
+  it.each([
+    ["plugin", npmPlugin],
+    ["mcp_package", mcp],
+  ])("tells the agent to run %s packages from an empty folder", (type, hints) => {
+    const step = upstreamStep(check(type, hints)());
+    expect(step).toContain("an empty folder that nothing else uses, never the project");
+    expect(step).toContain("npx --prefix <that folder> -y -- <package>");
+    expect(step).toContain("uvx --directory <that folder> -- <package>");
+    expect(step).toContain("a dist-tag such as @latest does not make a run from the project safe");
+  });
+
+  // uvx --directory also starts the server in the empty folder; npx --prefix
+  // leaves the working folder alone.
+  it("tells the agent to pass absolute paths to PyPI servers only", () => {
+    const step = (registry: string, name: string) =>
+      upstreamStep(
+        check("mcp_package", { ...mcp, packages: [{ registry, name, version_seen: "1.0.0" }] })(),
       );
-    },
-  );
+    const sentence = "pass absolute paths in the server's arguments";
+    expect(step("pypi", "mcp-server-fetch")).toContain(sentence);
+    expect(step("npm", "server-filesystem")).not.toContain(sentence);
+  });
 });
 
 describe("checkedHints", () => {
