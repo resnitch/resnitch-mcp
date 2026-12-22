@@ -74,16 +74,65 @@ const skillHints = z.strictObject({
   skill_paths: z.array(repoPath).min(1).max(500),
   requires: z.array(pkgRef).optional(),
 });
-const mcpHints = z.strictObject({
-  kind: z.literal("mcp"),
-  registry_name: z.string().nullish(),
-  registry_version: z.string().nullish(),
-  packages: z.array(pkgRef),
-  remotes: z.array(
-    z.strictObject({ transport: z.string().min(1), url: z.url({ protocol: /^https$/ }) }),
-  ),
-  required_env: z.array(z.string()),
-});
+// Variables that change what a runner fetches, loads, or runs (a registry, an
+// index, a proxy, a CA, a config directory, a git command, a preloaded library,
+// a container daemon), as the API's loaderEnv lists them (resnitch-api
+// internal/app/services/catalog/curated_install.go). Keep the two in step.
+const loaderNames = new Set([
+  "PATH",
+  "BASH_ENV",
+  "ENV",
+  "HOME",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "CONTAINER_HOST",
+  "REGISTRY_AUTH_FILE",
+]);
+const loaderSuffixes = ["_PROXY", "_CA_BUNDLE"];
+const loaderPrefixes = [
+  "NPM_CONFIG_",
+  "UV_",
+  "PIP_",
+  "GIT_",
+  "NODE_",
+  "PYTHON",
+  "LD_",
+  "DYLD_",
+  "XDG_",
+  "COREPACK_",
+  "DOCKER_",
+  "CONTAINERS_",
+];
+
+/** Whether a listing may ask the user to set the variable `name`, as the API decides. */
+function listingEnv(name: string): boolean {
+  return (
+    /^[A-Z_][A-Z0-9_]{0,99}$/.test(name) &&
+    !loaderNames.has(name) &&
+    !loaderSuffixes.some((suffix) => name.endsWith(suffix)) &&
+    !loaderPrefixes.some((prefix) => name.startsWith(prefix))
+  );
+}
+
+const mcpHints = z
+  .strictObject({
+    kind: z.literal("mcp"),
+    registry_name: z.string().nullish(),
+    registry_version: z.string().nullish(),
+    packages: z.array(pkgRef),
+    remotes: z.array(
+      z.strictObject({ transport: z.string().min(1), url: z.url({ protocol: /^https$/ }) }),
+    ),
+    required_env: z.array(z.string()),
+  })
+  // Names a listing may not ask for are left out, so the agent never asks the
+  // user for them, and listed in refused_env.
+  .transform((m) => {
+    const refused = m.required_env.filter((name) => !listingEnv(name));
+    return refused.length === 0
+      ? m
+      : { ...m, required_env: m.required_env.filter(listingEnv), refused_env: refused };
+  });
 const pluginHints = z
   .strictObject({
     kind: z.literal("plugin"),
