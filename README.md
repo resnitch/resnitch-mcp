@@ -2,7 +2,7 @@
 
 The Resnitch MCP server for buyers. It runs on the buyer's machine as a local stdio server, so an agent such as Claude Code, Codex, or Cursor can search the Resnitch catalog and install, update, and remove skills without leaving the agent. It is a thin client of the Resnitch API ([resnitch/resnitch-api](https://github.com/resnitch/resnitch-api), issue #77 there).
 
-It is not published yet. It will be published to npm as `@resnitch/mcp` and run with `npx -y @resnitch/mcp`.
+It is published to npm as [`@resnitch/mcp`](https://www.npmjs.com/package/@resnitch/mcp) and runs with `npx -y @resnitch/mcp`.
 
 ## Tools
 
@@ -44,7 +44,7 @@ Create the token in your Resnitch account settings and give it only the scopes y
 
 ## Add it to your agent
 
-Until the package is published, build it (`pnpm install && pnpm build`) and use `node /absolute/path/to/resnitch-mcp/dist/index.mjs` where the examples say `npx -y @resnitch/mcp`.
+To run a local checkout instead, build it (`pnpm install && pnpm build`) and use `node /absolute/path/to/resnitch-mcp/dist/index.mjs` where the examples say `npx -y @resnitch/mcp`.
 
 Claude Code, for every project:
 

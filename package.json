@@ -1,9 +1,28 @@
 {
   "name": "@resnitch/mcp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Local MCP server for buyers: search, install and update Resnitch listings from the agent",
   "license": "MIT",
-  "private": true,
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "cursor",
+    "resnitch"
+  ],
+  "homepage": "https://github.com/resnitch/resnitch-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/resnitch/resnitch-mcp/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/resnitch/resnitch-mcp.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "resnitch-mcp": "dist/index.mjs"
@@ -22,7 +41,8 @@
     "format": "biome check --write . && eslint . --fix",
     "typecheck": "tsc",
     "test": "tsdown --logLevel warn && vitest run",
-    "prepare": "husky"
+    "prepare": "husky",
+    "prepack": "tsdown"
   },
   "lint-staged": {
     "*": "biome check --no-errors-on-unmatched --files-ignore-unknown=true",
