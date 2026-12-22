@@ -58,5 +58,5 @@ Runtime `dependencies` are kept to the MCP SDK and zod, pinned to exact versions
 
 - Follow [resnitch/rules](https://github.com/resnitch/rules): issue first, branch `<type>/<issue>-<slug>`, small commits, Conventional Commits PR title, squash merge.
 - Write everything in the repo in English.
-- Never push to `main` and never approve a PR. Merge only when the responsible person explicitly asks.
+- Never push to `main`. Approve a PR only under the [conditions for agents](https://github.com/resnitch/rules/blob/main/pull-requests.md#ai-assisted-changes). Merge only when the responsible person explicitly asks.
 - Never commit `.env` files, tokens, or personal data.
