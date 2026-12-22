@@ -49,6 +49,26 @@ describe("localHost", () => {
     "224.0.0.1",
     "ff02::1",
     "255.255.255.255",
+    "192.0.0.8",
+    "192.0.2.1",
+    "192.88.99.1",
+    "198.51.100.1",
+    "203.0.113.1",
+    "::127.0.0.1",
+    "::a00:1",
+    "64:ff9b:1::1",
+    "100::1",
+    "2001::1",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "2001:db8::1",
+    "5f00::1",
+    // NAT64 and 6to4 addresses that carry a refused IPv4 address.
+    "64:ff9b::127.0.0.1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::c0a8:101",
+    "2002:a00:1::1",
+    "2002:7f00:1::",
+    "2002:c0a8:101:1::1",
     "not an address",
   ])("refuses a host that resolves to %s", async (address) => {
     const { resolve } = stub({ "mcp.example.com": [address] });
@@ -69,6 +89,11 @@ describe("localHost", () => {
     ["100.128.0.1", "100.63.255.255"],
     ["11.0.0.1", "192.169.0.1", "169.255.0.1"],
     ["::ffff:93.184.215.14", "2001:4860:4860::8888", "fe00::1"],
+    // Fake-IP proxies (Clash, Surge) answer every name from 198.18.0.0/15.
+    ["198.18.0.1", "198.19.255.255"],
+    ["192.0.1.1", "192.0.3.1", "198.51.101.1", "203.0.114.1"],
+    // NAT64 and 6to4 addresses that carry a public IPv4 address.
+    ["64:ff9b::808:808", "64:ff9b::93.184.215.14", "2002:808:808::1"],
   ])("accepts a host whose addresses are public: %s", async (...addresses) => {
     const { resolve, asked } = stub({ "mcp.example.com": addresses });
     await expect(localHost(url, resolve)).resolves.toBeUndefined();
@@ -76,23 +101,46 @@ describe("localHost", () => {
   });
 
   it.each([
-    ["https://127.0.0.1/mcp", "an IP address"],
-    ["https://0x7f.1/mcp", "an IP address"],
-    ["https://8.8.8.8/mcp", "an IP address"],
-    ["https://[::1]/mcp", "an IP address"],
-    ["https://[::ffff:7f00:1]/mcp", "an IP address"],
-    ["https://localhost/mcp", "a local-only name"],
-    ["https://LOCALHOST./mcp", "a local-only name"],
-    ["https://mcp.localhost/mcp", "a local-only name"],
-    ["https://box.localdomain/mcp", "a local-only name"],
-    ["https://metadata.google.internal/mcp", "a local-only name"],
-    ["https://printer.local:8443/mcp", "a local-only name"],
-    ["https://printer.local../mcp", "a local-only name"],
-    ["https://router.home.arpa/mcp", "a local-only name"],
-    ["https://nas.lan/mcp", "a local-only name"],
+    ["https://127.0.0.1/mcp", "the host is an IP address"],
+    ["https://0x7f.1/mcp", "the URL is not in normal form (https://127.0.0.1/mcp)"],
+    ["https://8.8.8.8/mcp", "the host is an IP address"],
+    ["https://[::1]/mcp", "the host is an IP address"],
+    ["https://[::ffff:7f00:1]/mcp", "the host is an IP address"],
+    ["https://localhost/mcp", "the host is a local-only name"],
+    ["https://localhost./mcp", "the host is a local-only name"],
+    ["https://mcp.localhost/mcp", "the host is a local-only name"],
+    ["https://box.localdomain/mcp", "the host is a local-only name"],
+    ["https://metadata.google.internal/mcp", "the host is a local-only name"],
+    ["https://printer.local:8443/mcp", "the host is a local-only name"],
+    ["https://printer.local../mcp", "the host is a local-only name"],
+    ["https://router.home.arpa/mcp", "the host is a local-only name"],
+    ["https://nas.lan/mcp", "the host is a local-only name"],
+    // A host other clients read differently, or a misleading user name.
+    [
+      "https://public.example\\@127.0.0.1/mcp",
+      "the URL is not in normal form (https://public.example/@127.0.0.1/mcp)",
+    ],
+    ["https://mcp.github.com@evil.example/mcp", "the URL has a user name or password"],
+    ["https://LOCALHOST./mcp", "the URL is not in normal form (https://localhost./mcp)"],
+    ["https://mcp.example.com", "the URL is not in normal form (https://mcp.example.com/)"],
+    [
+      "https://mcp.example.com:443/mcp",
+      "the URL is not in normal form (https://mcp.example.com/mcp)",
+    ],
   ])("refuses %s without a DNS lookup", async (remote, reason) => {
     const { resolve, asked } = stub({});
-    await expect(localHost(remote, resolve)).resolves.toBe(`the host is ${reason}`);
+    await expect(localHost(remote, resolve)).resolves.toBe(reason);
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses a URL with a password without a DNS lookup", async () => {
+    // Built here, because a URL literal with a password reads as a leaked credential to secret scanners.
+    const remote = new URL(url);
+    remote.password = "not-a-secret";
+    const { resolve, asked } = stub({});
+    await expect(localHost(remote.href, resolve)).resolves.toBe(
+      "the URL has a user name or password",
+    );
     expect(asked).toEqual([]);
   });
 
@@ -102,6 +150,13 @@ describe("localHost", () => {
     );
     await expect(localHost(url, stub({ "mcp.example.com": [] }).resolve)).resolves.toContain(
       "resolved to no address",
+    );
+  });
+
+  it("fails closed when the lookup takes too long", async () => {
+    const hang: Resolve = () => new Promise(() => undefined);
+    await expect(localHost(url, hang, 10)).resolves.toBe(
+      "the host could not be resolved (ETIMEOUT), so its addresses could not be checked",
     );
   });
 });
@@ -150,6 +205,31 @@ describe("withoutLocalRemotes", () => {
     await expect(withoutLocalRemotes(type, "resnitch/x", hints, resolve)).rejects.toThrow(
       "No remote of resnitch/x can be used (https://bad.example/mcp: the host resolves to the address 10.0.0.1, which is not public; https://gone.example/mcp: the host could not be resolved (ENOTFOUND)",
     );
+  });
+
+  it("looks up each host once", async () => {
+    const { resolve: counted, asked } = stub({ "good.example": ["93.184.215.14"] });
+    const hints = mcp([
+      "https://good.example/mcp",
+      "https://good.example/sse",
+      "https://good.example./mcp",
+    ]);
+    const got = await withoutLocalRemotes("mcp_remote", "resnitch/x", hints, counted);
+    expect(got.refused).toEqual([]);
+    expect(asked).toEqual(["good.example"]);
+  });
+
+  it("refuses a listing with more than 20 remotes before any lookup", async () => {
+    const { resolve: counted, asked } = stub({});
+    const urls = Array.from({ length: 21 }, (_, i) => `https://h${String(i)}.example/mcp`);
+    await expect(
+      withoutLocalRemotes("mcp_remote", "resnitch/x", mcp(urls), counted),
+    ).rejects.toThrow("name more than 20 remotes");
+    expect(asked).toEqual([]);
+    await expect(
+      withoutLocalRemotes("mcp_remote", "resnitch/x", mcp(urls.slice(1)), counted),
+    ).rejects.toThrow("No remote of resnitch/x can be used");
+    expect(asked).toHaveLength(20);
   });
 
   it("does not look up anything for other kinds", async () => {
