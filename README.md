@@ -81,7 +81,26 @@ Other MCP clients work the same way: run `npx -y @resnitch/mcp` over stdio and p
 
 ## Personal access token
 
-Create a token in your Resnitch account settings and give it only the scopes you need:
+A token page in the Resnitch app is coming. Until then, create a token with the API. You need an account with a password: one created with Google has none, so it cannot sign in this way. The steps use `curl` and [`jq`](https://jqlang.org).
+
+```sh
+# Sign in. The password is not echoed and stays out of your shell history.
+printf 'Email: '; read -r EMAIL
+printf 'Password: '; stty -echo; read -r PASSWORD; stty echo; echo
+ACCESS_TOKEN=$(jq -n --arg email "$EMAIL" --arg password "$PASSWORD" '{email: $email, password: $password}' |
+  curl -s -X POST https://api.resnitch.com/api/v1/auth/login -H "Content-Type: application/json" -d @- |
+  jq -r .data.access_token)
+unset PASSWORD
+
+# Create the token. It is printed once; Resnitch stores only its hash.
+curl -s -X POST https://api.resnitch.com/api/v1/tokens \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "my agent", "scopes": ["library:read"], "expires_in_days": 90}' |
+  jq -r .data.token
+unset ACCESS_TOKEN
+```
+
+If `ACCESS_TOKEN` is `null`, the email or password was wrong. `expires_in_days` is 1 to 365, and a token cannot be renewed. Give it only the scopes you need:
 
 | Scope           | Lets the agent                                             |
 | --------------- | ---------------------------------------------------------- |
