@@ -54,13 +54,20 @@ describe("upstreamStep", () => {
     expect(upstreamStep("plugin")).toContain("show the user hints.installer.command");
   });
 
-  // npx and uvx may run a same-name program from the folder they start in.
-  it("tells the agent to run packages from a neutral folder", () => {
-    expect(upstreamStep("plugin")).toContain("from a neutral folder such as the user's home");
-    expect(upstreamStep("mcp_package")).toContain(
-      "set it to a neutral folder such as the user's home, not the project",
-    );
-  });
+  // npx and uvx may run a same-name program or read a local path from the
+  // folder they start in, whatever the version.
+  it.each(["plugin", "mcp_package"])(
+    "tells the agent to run %s packages from an empty folder",
+    (type) => {
+      const step = upstreamStep(type);
+      expect(step).toContain("an empty folder that nothing else uses, never the project");
+      expect(step).toContain("npx --prefix <that folder> -y -- <package>");
+      expect(step).toContain("uvx --directory <that folder> -- <package>");
+      expect(step).toContain(
+        "a dist-tag such as @latest does not make a run from the project safe",
+      );
+    },
+  );
 });
 
 describe("checkedHints", () => {
@@ -222,13 +229,22 @@ describe("versions the runner fetches from the registry", () => {
       installer: { registry, name: "pdf", version_seen: version, command },
     });
 
-  it.each(["stable", "main", "LATEST", "Latest", "1.0-final", "foo"])(
-    "refuses the PyPI version %j",
-    (v) => {
-      expect(installer("pypi", v)).toThrow("not valid");
-      expect(installer("pypi", "1.0.0", `uvx pdf@${v} serve`)).toThrow("not valid");
-    },
-  );
+  it.each([
+    "stable",
+    "main",
+    "LATEST",
+    "Latest",
+    "1.0-final",
+    "foo",
+    // A letter first and no dot: uvx reads it as a local path.
+    "a1",
+    // uvx reads a number of 2^64 - 1 or more as a local folder.
+    "18446744073709551615",
+    "1.18446744073709551616",
+  ])("refuses the PyPI version %j", (v) => {
+    expect(installer("pypi", v)).toThrow("not valid");
+    expect(installer("pypi", "1.0.0", `uvx pdf@${v} serve`)).toThrow("not valid");
+  });
 
   it.each([
     "1.0.0",
@@ -248,6 +264,13 @@ describe("versions the runner fetches from the registry", () => {
   it("accepts a PyPI package without a version", () => {
     expect(installer("pypi", null, "uvx pdf serve")).not.toThrow();
     expect(installer("pypi", null)).not.toThrow();
+  });
+
+  it("refuses a run of 20 digits in any version", () => {
+    const digits = "1".repeat(20);
+    expect(installer("npm", digits)).toThrow("not valid");
+    expect(installer("npm", null, `npx -y pdf@1.0.${digits} install`)).toThrow("not valid");
+    expect(installer("pypi", "9".repeat(19))).not.toThrow();
   });
 
   it("refuses an npm package without a version", () => {

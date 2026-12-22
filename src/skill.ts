@@ -31,9 +31,9 @@ export function upstreamStep(type: LibraryEntry["listing"]["type"]): string {
     case "skill":
       return "Nothing was downloaded. To install it, copy the folder hints.path of the GitHub repository hints.repo at hints.ref, after checking that the tree there is hints.tree_sha, into skills_folder, once the user agrees.";
     case "plugin":
-      return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree, from a neutral folder such as the user's home, not the project.";
+      return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree. Run it from an empty folder that nothing else uses, never the project: npm with npx --prefix <that folder> -y -- <package>, PyPI with uvx --directory <that folder> -- <package>. A version or a dist-tag such as @latest does not make a run from the project safe.";
     default:
-      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. refused_env lists names this server left out; never ask the user to set them. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host. When the client supports a working directory for the server, set it to a neutral folder such as the user's home, not the project.";
+      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. refused_env lists names this server left out; never ask the user to set them. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host. Start a package's runner in an empty folder that nothing else uses, never the project: npx --prefix <that folder> -y -- <package> for npm, uvx --directory <that folder> -- <package> for PyPI. A version or a dist-tag such as @latest does not make a run from the project safe.";
   }
 }
 
@@ -95,10 +95,16 @@ const pep440 =
 /**
  * Whether v, after "@", is a version the registry's runner fetches from the
  * registry, as the API's runnerVersion decides: no archive name, and for PyPI
- * only "latest" or a PEP 440 version.
+ * only "latest" or a PEP 440 version. Also no run of 20 digits: uvx reads a
+ * version with a number of 18446744073709551615 (2^64 - 1) or more as a local
+ * folder.
  */
 function runnerVersion(registry: string, v: string): boolean {
-  return version.safeParse(v).success && (registry !== "pypi" || v === "latest" || pep440.test(v));
+  return (
+    version.safeParse(v).success &&
+    !/\d{20}/.test(v) &&
+    (registry !== "pypi" || v === "latest" || pep440.test(v))
+  );
 }
 
 // The runner a registry's command starts with, as the API allows it. Nothing
