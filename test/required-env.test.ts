@@ -2,12 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkedHints } from "../src/skill.ts";
+import { checkedHints, withoutLoaderEnv } from "../src/skill.ts";
 import { connect, testToken } from "./harness.ts";
 import { Market } from "./market.ts";
 
-// resnitch-api main, internal/app/services/catalog/curated_install.go loaderEnv,
-// copied as it is there (after resnitch-api#132). When the API's list changes,
+// resnitch-api internal/app/services/catalog/curated_install.go loaderEnv,
+// copied as it is there (after resnitch-api#167). When the API's list changes,
 // change it here and in src/skill.ts; a name missing from src/skill.ts fails below.
 const api = {
   names: [
@@ -19,7 +19,27 @@ const api = {
     "SSL_CERT_DIR",
     "CONTAINER_HOST",
     "REGISTRY_AUTH_FILE",
+    "OPENSSL_CONF",
+    "OPENSSL_MODULES",
+    "OPENSSL_ENGINES",
+    "BROWSER",
+    "EDITOR",
+    "VISUAL",
+    "PAGER",
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "PERL5OPT",
+    "PERL5LIB",
+    "RUBYOPT",
+    "RUBYLIB",
+    "GCONV_PATH",
+    "ZDOTDIR",
+    "TMPDIR",
+    "SSLKEYLOGFILE",
   ],
+  // Compared in any case, as Windows reads them. The upper-case name grammar
+  // refuses other cases first, so only the upper-case names are testable here.
+  windowsNames: ["COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA"],
   suffixes: ["_PROXY", "_CA_BUNDLE"],
   prefixes: [
     "NPM_CONFIG_",
@@ -46,20 +66,18 @@ const mcp = (required_env: string[]) => ({
   required_env,
 });
 const check = (required_env: string[]) =>
-  checkedHints("mcp_package", "resnitch/x", mcp(required_env)) as {
-    required_env: string[];
-    refused_env?: string[];
-  };
+  withoutLoaderEnv(checkedHints("mcp_package", "resnitch/x", mcp(required_env)));
 
 describe("required_env", () => {
   it.each([
     ...api.names,
+    ...api.windowsNames,
     ...api.suffixes.flatMap((suffix) => [`HTTPS${suffix}`, suffix]),
     ...api.prefixes.flatMap((prefix) => [`${prefix}OPTIONS`, prefix]),
   ])("refuses %s, as the API does", (name) => {
     expect(check(["GITHUB_TOKEN", name])).toEqual({
-      ...mcp(["GITHUB_TOKEN"]),
-      refused_env: [name],
+      hints: mcp(["GITHUB_TOKEN"]),
+      refused: [name],
     });
   });
 
@@ -71,7 +89,7 @@ describe("required_env", () => {
     ["an empty name", ""],
     ["a name over 100 characters", "T".repeat(101)],
   ])("refuses %s, as the API does", (_, name) => {
-    expect(check([name]).refused_env).toEqual([name]);
+    expect(check([name]).refused).toEqual([name]);
   });
 
   it("keeps names that only look like a refused one", () => {
@@ -86,9 +104,23 @@ describe("required_env", () => {
       "NODEJS_KEY",
       "MY_NODE_URL",
       "PYTORCH_HOME",
+      "MY_EDITOR",
+      "PAGER_DUTY_KEY",
+      "TMPDIR_NAME",
+      "JAVA_HOME_URL",
+      "APPDATA_URL",
       "T".repeat(100),
     ];
-    expect(check(names)).toEqual(mcp(names));
+    expect(check(names)).toEqual({ hints: mcp(names), refused: [] });
+  });
+
+  it("leaves other kinds alone", () => {
+    const plugin = checkedHints("plugin", "resnitch/x", {
+      kind: "plugin",
+      marketplace: "m",
+      plugin: "p",
+    });
+    expect(withoutLoaderEnv(plugin)).toEqual({ hints: plugin, refused: [] });
   });
 });
 
@@ -114,7 +146,7 @@ describe("install", () => {
       {
         kind: "upstream",
         source_url: "https://github.com/a/b",
-        hints: mcp(["API_KEY", "NODE_OPTIONS", "HTTPS_PROXY", "http_proxy"]),
+        hints: mcp(["API_KEY", "NODE_OPTIONS", "HTTPS_PROXY", "http_proxy", "EDITOR"]),
       },
     );
     const session = await connect(market.api, {
@@ -124,12 +156,15 @@ describe("install", () => {
       clientName: "claude-code",
     });
     const result = await session.call("install", { handle: "resnitch", slug: "mcp" });
+    // The server's verdict sits next to refused_remotes, outside the listing's hints.
     expect(result.data).toMatchObject({
-      hints: {
-        required_env: ["API_KEY"],
-        refused_env: ["NODE_OPTIONS", "HTTPS_PROXY", "http_proxy"],
-      },
+      hints: mcp(["API_KEY"]),
+      refused_env: ["NODE_OPTIONS", "HTTPS_PROXY", "http_proxy", "EDITOR"],
     });
+    expect(result.data).not.toHaveProperty("hints.refused_env");
+    expect(result.text).toContain(
+      "refused_env lists names this server left out; never ask the user to set them.",
+    );
     await session.close();
   });
 });

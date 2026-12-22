@@ -33,7 +33,7 @@ export function upstreamStep(type: LibraryEntry["listing"]["type"]): string {
     case "plugin":
       return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree.";
     default:
-      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host.";
+      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. refused_env lists names this server left out; never ask the user to set them. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host.";
   }
 }
 
@@ -76,7 +76,8 @@ const skillHints = z.strictObject({
 });
 // Variables that change what a runner fetches, loads, or runs (a registry, an
 // index, a proxy, a CA, a config directory, a git command, a preloaded library,
-// a container daemon), as the API's loaderEnv lists them (resnitch-api
+// a container daemon, a program a tool starts, another runtime's options), as
+// the API's loaderEnv lists them (resnitch-api
 // internal/app/services/catalog/curated_install.go). Keep the two in step.
 const loaderNames = new Set([
   "PATH",
@@ -87,7 +88,26 @@ const loaderNames = new Set([
   "SSL_CERT_DIR",
   "CONTAINER_HOST",
   "REGISTRY_AUTH_FILE",
+  "OPENSSL_CONF",
+  "OPENSSL_MODULES",
+  "OPENSSL_ENGINES",
+  "BROWSER",
+  "EDITOR",
+  "VISUAL",
+  "PAGER",
+  "JAVA_TOOL_OPTIONS",
+  "_JAVA_OPTIONS",
+  "PERL5OPT",
+  "PERL5LIB",
+  "RUBYOPT",
+  "RUBYLIB",
+  "GCONV_PATH",
+  "ZDOTDIR",
+  "TMPDIR",
+  "SSLKEYLOGFILE",
 ]);
+// Windows reads environment variable names in any case.
+const windowsNames = new Set(["COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA"]);
 const loaderSuffixes = ["_PROXY", "_CA_BUNDLE"];
 const loaderPrefixes = [
   "NPM_CONFIG_",
@@ -109,30 +129,22 @@ function listingEnv(name: string): boolean {
   return (
     /^[A-Z_][A-Z0-9_]{0,99}$/.test(name) &&
     !loaderNames.has(name) &&
+    !windowsNames.has(name.toUpperCase()) &&
     !loaderSuffixes.some((suffix) => name.endsWith(suffix)) &&
     !loaderPrefixes.some((prefix) => name.startsWith(prefix))
   );
 }
 
-const mcpHints = z
-  .strictObject({
-    kind: z.literal("mcp"),
-    registry_name: z.string().nullish(),
-    registry_version: z.string().nullish(),
-    packages: z.array(pkgRef),
-    remotes: z.array(
-      z.strictObject({ transport: z.string().min(1), url: z.url({ protocol: /^https$/ }) }),
-    ),
-    required_env: z.array(z.string()),
-  })
-  // Names a listing may not ask for are left out, so the agent never asks the
-  // user for them, and listed in refused_env.
-  .transform((m) => {
-    const refused = m.required_env.filter((name) => !listingEnv(name));
-    return refused.length === 0
-      ? m
-      : { ...m, required_env: m.required_env.filter(listingEnv), refused_env: refused };
-  });
+const mcpHints = z.strictObject({
+  kind: z.literal("mcp"),
+  registry_name: z.string().nullish(),
+  registry_version: z.string().nullish(),
+  packages: z.array(pkgRef),
+  remotes: z.array(
+    z.strictObject({ transport: z.string().min(1), url: z.url({ protocol: /^https$/ }) }),
+  ),
+  required_env: z.array(z.string()),
+});
 const pluginHints = z
   .strictObject({
     kind: z.literal("plugin"),
@@ -170,4 +182,18 @@ export function checkedHints(
     );
   }
   return parsed.data;
+}
+
+/**
+ * The install facts without the required_env names a listing may not ask for,
+ * and those names, so the agent never asks the user to set them.
+ */
+export function withoutLoaderEnv(hints: Hints): { hints: Hints; refused: string[] } {
+  if (hints.kind !== "mcp") {
+    return { hints, refused: [] };
+  }
+  return {
+    hints: { ...hints, required_env: hints.required_env.filter(listingEnv) },
+    refused: hints.required_env.filter((name) => !listingEnv(name)),
+  };
 }
