@@ -33,7 +33,7 @@ export function upstreamStep(type: LibraryEntry["listing"]["type"]): string {
     case "plugin":
       return "Nothing was installed. When hints.marketplace is set, add the plugin hints.plugin from that plugin marketplace (repository hints.marketplace_repo) with the client's plugin commands, once the user agrees. When hints.installer is set instead, the plugin installs itself from the hints.installer.registry package hints.installer.name: show the user hints.installer.command and the reviewed version hints.installer.version_seen, and run it only after they agree.";
     default:
-      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs.";
+      return "Nothing was installed. Add an MCP server to the client's configuration from hints.packages (npm, pypi or oci) or hints.remotes, once the user agrees. hints.required_env names the variables it needs. Each URL in hints.remotes has a DNS host that resolved only to public addresses when this server checked it; remotes that did not are left out and listed in refused_remotes. Your client resolves the host again when it connects, and the address can change by then (DNS rebinding), so add a remote only when the user confirms its host.";
   }
 }
 
@@ -97,7 +97,11 @@ const pluginHints = z
   // Either a marketplace to add the plugin from, or a package that installs it.
   .refine((p) => (p.marketplace == null) !== (p.installer == null));
 
-const hintsByType: Record<string, z.ZodType> = {
+/** Checked install facts. */
+export type Hints =
+  z.output<typeof skillHints> | z.output<typeof mcpHints> | z.output<typeof pluginHints>;
+
+const hintsByType: Partial<Record<string, z.ZodType<Hints>>> = {
   skill: skillHints,
   mcp_package: mcpHints.refine((m) => m.packages.length + m.remotes.length > 0),
   mcp_remote: mcpHints.refine((m) => m.remotes.length > 0),
@@ -109,7 +113,7 @@ export function checkedHints(
   type: string,
   ref: string,
   hints: Record<string, unknown> | undefined,
-): unknown {
+): Hints {
   const parsed = hintsByType[type]?.safeParse(hints);
   if (parsed?.success !== true) {
     throw new Error(

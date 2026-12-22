@@ -14,6 +14,7 @@ import {
   resolveRoot,
 } from "../installer.ts";
 import { readManifest, updateManifest } from "../manifest.ts";
+import { withoutLocalRemotes } from "../remotes.ts";
 import { json, untrusted } from "../result.ts";
 import { checkedHints, skillName, upstreamStep } from "../skill.ts";
 import { listingRef } from "./catalog.ts";
@@ -126,15 +127,22 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
           claimed = true;
         }
         if (entry.install?.kind === "upstream") {
+          const { type } = entry.listing;
+          const { hints, refused } = await withoutLocalRemotes(
+            type,
+            ref,
+            checkedHints(type, ref, entry.install.hints),
+          );
           return json({
             notice: untrusted,
             claimed,
             kind: "upstream",
-            type: entry.listing.type,
+            type,
             source_url: entry.install.source_url,
-            hints: checkedHints(entry.listing.type, ref, entry.install.hints),
-            skills_folder: entry.listing.type === "skill" ? root : undefined,
-            next_step: upstreamStep(entry.listing.type),
+            hints,
+            refused_remotes: refused.length > 0 ? refused : undefined,
+            skills_folder: type === "skill" ? root : undefined,
+            next_step: upstreamStep(type),
           });
         }
         const version = approvedVersion(entry);

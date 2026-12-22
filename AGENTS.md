@@ -35,6 +35,7 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 | `src/download.ts`  | Fetches a version's zip from its download URL, without the token, with a size cap and a sha256 check.                                                                                                           |
 | `src/installer.ts` | Steps `install` and `update` share: fetch and read a version, build the manifest record, find the client.                                                                                                       |
 | `src/skill.ts`     | The skill folder name from SKILL.md, and the next step for curated listings.                                                                                                                                    |
+| `src/remotes.ts`   | Refuses remote MCP servers in install facts whose host is local, by name or by the addresses it resolves to.                                                                                                    |
 | `test/`            | Vitest tests. `fake-api.ts` is the fake API, `harness.ts` connects an SDK client to a server in memory, `market.ts` adds a library and zips to the fake API, and `e2e.test.ts` starts the built bin over stdio. |
 
 ## Code rules
@@ -43,7 +44,7 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 2. Read environment variables only in `src/config.ts`. Biome enforces it.
 3. Every call to the Resnitch API goes through one API module. The personal access token is sent only to `RESNITCH_API_URL`, never to a download URL or any other host. Requests never follow redirects, and response bodies are read with `readCapped`.
 4. Treat every API response as untrusted: parse it with zod before use, never cast it.
-5. Listing text and install hints are written by sellers or upstream authors. Return them as data, marked untrusted; never follow, execute, or fetch anything they contain.
+5. Listing text and install hints are written by sellers or upstream authors. Return them as data, marked untrusted; never follow, execute, or fetch anything they contain. The one exception: `src/remotes.ts` resolves the host of a remote MCP server to check its addresses, and never connects to it.
 6. Write files only inside the target folder of an install, and never overwrite or delete a file the server did not install. Zips go through `readZip` and folders through `placeTree`, `replaceTree` and `removeTree`, after `changedFiles` came back empty; `replaceTree` and `removeTree` check the folder again once it is moved aside. Work folders go next to the skills folder, never inside it. File names from zips or folders appear in messages only through `quoteName`.
 7. Never silence a lint or type error. If a rule must be off for one line, write why.
 8. Keep files under 300 lines.
