@@ -122,17 +122,17 @@ If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account use
 
 ## What your agent can do
 
-| Tool              | What it does                                                         | Token           |
-| ----------------- | -------------------------------------------------------------------- | --------------- |
-| `search_listings` | Search the catalog by keyword, type, category or badge               | none            |
-| `get_listing`     | Show one listing: description, tags, attribution and how it installs | none            |
-| `my_library`      | List what you have claimed or bought, with the newest version        | `library:read`  |
-| `claim`           | Add a free listing to your library                                   | `library:write` |
-| `install`         | Install a listing for one client, for you or for one project         | `library:read`  |
-| `check_updates`   | Report which installs have a newer approved version                  | `library:read`  |
-| `update`          | Replace an installed skill with its newest version, once you agree   | `library:read`  |
-| `list_installed`  | Show what this server installed, per client                          | none            |
-| `uninstall`       | Remove a skill this server installed                                 | none            |
+| Tool              | What it does                                                         | Token                                                           |
+| ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `search_listings` | Search the catalog by keyword, type, category or badge               | none                                                            |
+| `get_listing`     | Show one listing: description, tags, attribution and how it installs | none                                                            |
+| `my_library`      | List what you have claimed or bought, with the newest version        | `library:read`                                                  |
+| `claim`           | Add a free listing to your library                                   | `library:write`                                                 |
+| `install`         | Install a listing for one client, for you or for one project         | `library:read`, and `library:write` to add a free listing first |
+| `check_updates`   | Report which installs have a newer approved version                  | `library:read`                                                  |
+| `update`          | Replace an installed skill with its newest version, once you agree   | `library:read`                                                  |
+| `list_installed`  | Show what this server installed, per client                          | none                                                            |
+| `uninstall`       | Remove a skill this server installed                                 | none                                                            |
 
 A few things to know:
 
