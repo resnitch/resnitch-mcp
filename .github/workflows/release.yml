@@ -22,6 +22,7 @@ jobs:
     permissions:
       contents: write # the release branch, the tag and the GitHub release
       pull-requests: write # the release PR, its labels and comments
+      issues: write # creates the autorelease labels, see googleapis/release-please-action#1105
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       sha: ${{ steps.release.outputs.sha }}
