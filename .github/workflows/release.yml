@@ -1,0 +1,69 @@
+name: Release
+
+# Each push to main makes release-please open or update the release PR. Merging
+# that PR tags the release, and the publish job puts the tag on npm with
+# trusted publishing (OIDC), so no npm token is stored anywhere. Setup and the
+# release steps are in docs/RELEASING.md.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One run at a time, and a running publish is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write # the release branch, the tag and the GitHub release
+      pull-requests: write # the release PR, its labels and comments
+      issues: write # creates the autorelease labels, see googleapis/release-please-action#1105
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    # Trusted publishing works only on GitHub-hosted runners.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The environment npm's trusted publisher names, so publishes can require approval.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # the OIDC token npm exchanges for a one-time publish token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit release-please tagged. A bare tag name would match a
+          # branch of the same name first.
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
+      # No dependency cache in a release job: a poisoned cache would ship.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Every Node.js 26 release ships npm 11.12 or later; trusted publishing
+      # needs npm 11.5.1 and Node.js 22.14.0.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Shrinkwrap matches the lockfile
+        run: scripts/shrinkwrap.sh --check
+      - name: Test
+        run: pnpm test
+      # Trusted publishing adds provenance by itself; --provenance makes npm fail
+      # rather than publish without it.
+      - name: Publish
+        run: npm publish --provenance --access public
