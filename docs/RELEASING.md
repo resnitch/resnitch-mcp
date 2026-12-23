@@ -24,8 +24,8 @@ The tag and the GitHub release exist before the `publish` job runs, so a failed 
 - When the cause is outside the repository, for example the trusted publisher's fields after an `ENEEDAUTH`, fix it, then re-run only the `publish` job from the Actions tab: "Re-run failed jobs", or the re-run icon next to the job. It reuses the outputs of the `release-please` job. GitHub allows re-runs for 30 days after the first run.
 - npm does not let you edit a trusted publisher. Delete it and add a new one, which again must publish within 2 days.
 - Do not use "Re-run all jobs". `release-please` runs again, finds the release already made and sets no `release_created`, so `publish` is skipped and the run ends green with nothing published.
-- A re-run uses the same commit as the first run, so a fix merged after the release is not in it. Ship a new version with the fix.
-- If the `release-please` job itself fails after it created the release, for example while it comments on or relabels the release PR, `publish` is skipped. No re-run brings it back, because a re-run also finds the release already made. Ship a new version.
+- A re-run uses the same commit as the first run, so a fix merged after the release is not in it. Ship a new version with the fix. A `ci`, `build` or `docs` fix opens no release PR, because those types are hidden; put a `Release-As: X.Y.Z` line, with the next patch version, in that PR's description.
+- If the `release-please` job itself fails after it created the release, for example while it comments on or relabels the release PR, `publish` is skipped. No re-run brings it back, because a re-run also finds the release already made. Ship a new version. The next run fails once too, with `already_exists`, and opens no release PR, but it moves the label to `autorelease: tagged`, so the run after it works. To clear this before the new version, re-run the failed job once and expect it to fail. (Seen in a simulation with the pinned action, resnitch-mcp#30.)
 
 ## One-time setup
 
@@ -36,6 +36,7 @@ Do the GitHub steps first. A workflow that names an environment that does not ex
 1. A repository admin, in Settings, Environments, creates `npm`:
    - Deployment branches and tags: "Selected branches and tags", with one branch rule for `main`. npm does not check which branch a job runs from, so this rule is what stops a branch with an edited `release.yml` from publishing. Do not pick "Protected branches only": with it, GitHub lets every branch deploy when the repository has no branch protection rule, and this repository protects `main` with a ruleset instead.
    - Required reviewers: at least two maintainers, with "Prevent self-review" selected, so each publish waits for someone other than the person who merged the release PR. The ruleset on `main` requires no approvals, so without this one person can merge and publish alone.
+   - Clear "Allow administrators to bypass configured protection rules". It is on by default, and the people who merge here are admins, so with it one of them can skip the review and publish alone. An admin can still change the environment itself, which shows in the audit log.
 2. An organization owner, in the organization's Settings, Actions, General, turns on "Allow GitHub Actions to create and approve pull requests", so release-please can open the release PR. Then a repository admin checks the same setting in the repository's Settings, Actions, General, and turns it on there if it is off: GitHub documents the inheritance only for new repositories. Both are off today.
 3. A repository admin enables Actions for the repository once the minutes reset (resnitch/rules#5). `release.yml` is active from then on.
 
