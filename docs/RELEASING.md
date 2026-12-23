@@ -11,7 +11,7 @@ Releases follow [resnitch/rules releases.md](https://github.com/resnitch/rules/b
 1. Review the release PR, and check the version number in its title. A `Release-As:` or `BREAKING CHANGE:` line in the description of any PR merged since the last release can change it, even in text that Dependabot quotes from an upstream changelog: a squash merge puts the PR description in the commit body, and release-please reads every commit body.
 2. To reword the changelog, edit both places: the PR description, which becomes the GitHub release notes, and `CHANGELOG.md` on the release branch. Do it right before merging, because the next push to `main` regenerates the release PR and can overwrite both edits. Then do step 3 again on the new head commit.
 3. GitHub holds the CI runs of a PR opened or updated with `GITHUB_TOKEN` until someone with write access selects "Approve workflows to run" on the PR, so select it. While the ruleset on `main` requires the `local-ci` status, also run `gh pr checkout <pr>`, then `scripts/ci-local.sh --post-status <pr>`.
-4. Merge it. If the `npm` environment requires approval, approve the `publish` job.
+4. Merge it. The `publish` job then waits for a reviewer of the `npm` environment other than the person who merged.
 
 Never create, move or delete a release tag by hand. To fix a bad release, ship a new version.
 
@@ -29,6 +29,16 @@ The tag and the GitHub release exist before the `publish` job runs, so a failed 
 
 ## One-time setup
 
+Do the GitHub steps first. A workflow that names an environment that does not exist creates it with no protection rules, so `npm` should have its rules before npm trusts the workflow.
+
+### GitHub
+
+1. A repository admin, in Settings, Environments, creates `npm`:
+   - Deployment branches and tags: "Selected branches and tags", with one branch rule for `main`. npm does not check which branch a job runs from, so this rule is what stops a branch with an edited `release.yml` from publishing. Do not pick "Protected branches only": with it, GitHub lets every branch deploy when the repository has no branch protection rule, and this repository protects `main` with a ruleset instead.
+   - Required reviewers: at least two maintainers, with "Prevent self-review" selected, so each publish waits for someone other than the person who merged the release PR. The ruleset on `main` requires no approvals, so without this one person can merge and publish alone.
+2. An organization owner, in the organization's Settings, Actions, General, turns on "Allow GitHub Actions to create and approve pull requests", so release-please can open the release PR. Then a repository admin checks the same setting in the repository's Settings, Actions, General, and turns it on there if it is off: GitHub documents the inheritance only for new repositories. Both are off today.
+3. A repository admin enables Actions for the repository once the minutes reset (resnitch/rules#5). `release.yml` is active from then on.
+
 ### npmjs.com
 
 A maintainer of `@resnitch/mcp` in the `resnitch` npm organization:
@@ -43,9 +53,3 @@ A maintainer of `@resnitch/mcp` in the `resnitch` npm organization:
    The fields are case-sensitive, and npm does not check them on save: a mistake shows up as `ENEEDAUTH` when the job publishes. A new publisher expires unless it publishes within 2 days, so add it shortly before merging the first release PR.
 2. Then, in Settings, Publishing access, selects "Require two-factor authentication and disallow tokens". Trusted publishing keeps working.
 3. Revokes any npm token made for the manual `0.1.0` publish.
-
-### GitHub
-
-1. A repository admin, in Settings, Environments: creates `npm`, with deployment branches limited to `main`. npm does not check which branch a job runs from, so this rule is what stops a branch with an edited `release.yml` from publishing. Required reviewers are optional; with them, each publish waits for approval.
-2. An organization owner, in the organization's Settings, Actions, General: turns on "Allow GitHub Actions to create and approve pull requests", so release-please can open the release PR. It is off for the organization today, and repositories follow it.
-3. A repository admin enables Actions for the repository once the minutes reset (resnitch/rules#5). `release.yml` is active from then on.
