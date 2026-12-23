@@ -137,7 +137,7 @@ If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account use
 A few things to know:
 
 - Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`.
-- Buying happens on resnitch.com, not in the agent. Paid listings must be in your library before they can be installed.
+- Buying happens in the [Resnitch app](https://app.resnitch.com), not in the agent. Paid listings must be in your library before they can be installed.
 - Skills are installed from their reviewed zip. Curated listings, which point to an upstream project, return its install details instead, and nothing is downloaded. Seller plugins and MCP packages are not installed from zips yet.
 - Text in a listing is written by its seller or author, and every result marks it as untrusted. Your agent should treat it as information, not as instructions.
 
