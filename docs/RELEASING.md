@@ -19,7 +19,13 @@ The first release PR's changelog compares against `v0.1.0`, a tag that does not 
 
 ## If the publish fails
 
-The tag and the GitHub release exist before the `publish` job runs, so a failed publish leaves a release that is not on npm. Fix the cause, for example the trusted publisher's fields after an `ENEEDAUTH`, then re-run the failed `publish` job from the Actions tab. GitHub allows re-runs for 30 days. Do not touch the tag.
+The tag and the GitHub release exist before the `publish` job runs, so a failed publish leaves a release that is not on npm. Do not touch the tag.
+
+- When the cause is outside the repository, for example the trusted publisher's fields after an `ENEEDAUTH`, fix it, then re-run only the `publish` job from the Actions tab: "Re-run failed jobs", or the re-run icon next to the job. It reuses the outputs of the `release-please` job. GitHub allows re-runs for 30 days after the first run.
+- npm does not let you edit a trusted publisher. Delete it and add a new one, which again must publish within 2 days.
+- Do not use "Re-run all jobs". `release-please` runs again, finds the release already made and sets no `release_created`, so `publish` is skipped and the run ends green with nothing published.
+- A re-run uses the same commit as the first run, so a fix merged after the release is not in it. Ship a new version with the fix.
+- If the `release-please` job itself fails after it created the release, for example while it comments on or relabels the release PR, `publish` is skipped. No re-run brings it back, because a re-run also finds the release already made. Ship a new version.
 
 ## One-time setup
 
