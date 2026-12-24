@@ -81,7 +81,25 @@ Other MCP clients work the same way: run `npx -y @resnitch/mcp` over stdio and p
 
 ## Personal access token
 
-A token page in the Resnitch app is coming. Until then, create a token with the API. You need an account with a password: one created with Google has none until you set one with Forgot password. The steps use `curl` and [`jq`](https://jqlang.org).
+Make the token in the Resnitch app. It works for every account, including one created with Google or one with two-factor authentication.
+
+1. Sign in at [app.resnitch.com/sign-in](https://app.resnitch.com/sign-in).
+2. Open your profile and pick the **Token API** tab, or go to [app.resnitch.com/profile?tab=tokens](https://app.resnitch.com/profile?tab=tokens).
+3. Name the token, pick how long it lasts (7 days to 1 year), and select the scopes in the table below. The app is in Indonesian, so the table also gives each scope's label there.
+4. Copy the token. It is shown once; Resnitch stores only its hash.
+
+Give it only the scopes you need. `library:write` does not include `library:read`, so select both if the agent should also add free listings. The server does not use `profile:read`.
+
+| Scope           | Label in the app     | Lets the agent                                                                                  |
+| --------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
+| `library:read`  | Baca pustaka         | List your library, check for updates, install what you own                                      |
+| `library:write` | Klaim listing gratis | Add free listings to your library, which `install` does first for a free listing you do not own |
+
+A token cannot be renewed. Before it expires, make a new one, and revoke the old one on the same tab. The token is sent only to the Resnitch API, never to download links or any other host.
+
+### With the API
+
+You can also create the token with the API. You need an account with a password: one created with Google has none until you set one with Forgot password. The steps use `curl` and [`jq`](https://jqlang.org).
 
 ```sh
 # Sign in. The password is not echoed and stays out of your shell history.
@@ -100,33 +118,26 @@ curl -s -X POST https://api.resnitch.com/api/v1/tokens \
 unset ACCESS_TOKEN
 ```
 
-If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account uses two-factor authentication, which this sign-in does not handle. `expires_in_days` is 1 to 365, and a token cannot be renewed. Give it only the scopes you need:
-
-| Scope           | Lets the agent                                             |
-| --------------- | ---------------------------------------------------------- |
-| `library:read`  | List your library, check for updates, install what you own |
-| `library:write` | Also add free listings to your library                     |
-
-The token is sent only to the Resnitch API, never to download links or any other host.
+If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account uses two-factor authentication, which this sign-in does not handle; use the app instead. `expires_in_days` is 1 to 365, and `scopes` takes the scopes in the table above.
 
 ## What your agent can do
 
-| Tool              | What it does                                                         | Token           |
-| ----------------- | -------------------------------------------------------------------- | --------------- |
-| `search_listings` | Search the catalog by keyword, type, category or badge               | none            |
-| `get_listing`     | Show one listing: description, tags, attribution and how it installs | none            |
-| `my_library`      | List what you have claimed or bought, with the newest version        | `library:read`  |
-| `claim`           | Add a free listing to your library                                   | `library:write` |
-| `install`         | Install a listing for one client, for you or for one project         | `library:read`  |
-| `check_updates`   | Report which installs have a newer approved version                  | `library:read`  |
-| `update`          | Replace an installed skill with its newest version, once you agree   | `library:read`  |
-| `list_installed`  | Show what this server installed, per client                          | none            |
-| `uninstall`       | Remove a skill this server installed                                 | none            |
+| Tool              | What it does                                                         | Token                                                           |
+| ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `search_listings` | Search the catalog by keyword, type, category or badge               | none                                                            |
+| `get_listing`     | Show one listing: description, tags, attribution and how it installs | none                                                            |
+| `my_library`      | List what you have claimed or bought, with the newest version        | `library:read`                                                  |
+| `claim`           | Add a free listing to your library                                   | `library:write`                                                 |
+| `install`         | Install a listing for one client, for you or for one project         | `library:read`, and `library:write` to add a free listing first |
+| `check_updates`   | Report which installs have a newer approved version                  | `library:read`                                                  |
+| `update`          | Replace an installed skill with its newest version, once you agree   | `library:read`                                                  |
+| `list_installed`  | Show what this server installed, per client                          | none                                                            |
+| `uninstall`       | Remove a skill this server installed                                 | none                                                            |
 
 A few things to know:
 
 - Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`.
-- Buying happens on resnitch.com, not in the agent. Paid listings must be in your library before they can be installed.
+- Buying happens in the [Resnitch app](https://app.resnitch.com), not in the agent. Paid listings must be in your library before they can be installed.
 - Skills are installed from their reviewed zip. Curated listings, which point to an upstream project, return its install details instead, and nothing is downloaded. Seller plugins and MCP packages are not installed from zips yet.
 - Text in a listing is written by its seller or author, and every result marks it as untrusted. Your agent should treat it as information, not as instructions.
 
