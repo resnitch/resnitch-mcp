@@ -2,7 +2,7 @@ import { basename, dirname, join } from "node:path";
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { type Api, ApiError } from "../api.ts";
-import { type ClientId, clientId, clientIds, detectClient } from "../clients.ts";
+import { type ClientId, clientIds, detectClient } from "../clients.ts";
 import { changedFiles, describeChanges, placeTree, removeTree, replaceTree } from "../files.ts";
 import {
   approvedVersion,
@@ -17,30 +17,9 @@ import { readManifest, updateManifest } from "../manifest.ts";
 import { withoutLocalRemotes } from "../remotes.ts";
 import { json, untrusted } from "../result.ts";
 import { checkedHints, skillName, upstreamStep, withoutLoaderEnv } from "../skill.ts";
-import { listingRef } from "./catalog.ts";
 import { about, installedFor } from "./installed.ts";
+import { type Target, target } from "./target.ts";
 
-const target = {
-  ...listingRef,
-  client: clientId
-    .optional()
-    .describe("The agent to install for; defaults to the one running this server"),
-  scope: z
-    .enum(["user", "project"])
-    .default("user")
-    .describe("user: every project; project: one project"),
-  project_dir: z
-    .string()
-    .optional()
-    .describe("Absolute project path for scope project; default: the server's folder"),
-  dry_run: z
-    .boolean()
-    .default(false)
-    .describe(
-      "Report what would change from the library and local files only: nothing is downloaded or written",
-    ),
-};
-type Target = z.infer<z.ZodObject<typeof target>>;
 const dryRunNote = "Dry run: nothing was downloaded, claimed or written.";
 
 export function registerInstallTools(server: McpServer, api: Api, home: string, cwd: string): void {
