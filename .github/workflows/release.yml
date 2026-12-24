@@ -33,7 +33,9 @@ jobs:
 
   # Everything that runs the project's code or its dev dependencies (install,
   # tests, the prepack build) runs here, in a job that cannot request the OIDC
-  # token, so none of it can publish.
+  # token. It can still change what goes into the tarball, which publish then
+  # ships, so publish checks the tarball's npm settings, and the npm reviewer
+  # should look at the tarball before approving.
   build:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -113,6 +115,19 @@ jobs:
           TARBALL: ${{ needs.build.outputs.tarball }}
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: sha256sum --check --strict <<<"$SHA256  $TARBALL"
+      # npm applies publishConfig from the tarball's package.json to its own
+      # settings, also to the token exchange, so a tarball that build changed
+      # could send the OIDC token to another registry or through a proxy.
+      # Only one package.json at the top, with the name and publishConfig we
+      # set, passes.
+      - name: Tarball sets no npm options
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball }}
+        shell: bash
+        run: |
+          [ "$(tar -tzf "$TARBALL" | grep -Ec '^[^/]+/package\.json$')" = 1 ]
+          tar -xzOf "$TARBALL" package/package.json |
+            jq -e '.name == "@resnitch/mcp" and .publishConfig == {"access": "public"}'
       # A tarball runs no lifecycle scripts; --ignore-scripts makes sure.
       # Trusted publishing adds provenance by itself; --provenance makes npm fail
       # rather than publish without it.
