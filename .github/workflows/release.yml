@@ -115,23 +115,28 @@ jobs:
           TARBALL: ${{ needs.build.outputs.tarball }}
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: sha256sum --check --strict <<<"$SHA256  $TARBALL"
-      # npm applies publishConfig from the tarball's package.json to its own
+      # npm applies publishConfig from the package.json it publishes to its own
       # settings, also to the token exchange, so a tarball that build changed
-      # could send the OIDC token to another registry or through a proxy.
-      # Only one package.json at the top, with the name and publishConfig we
-      # set, passes.
-      - name: Tarball sets no npm options
+      # could send the OIDC token to another registry or through a proxy. tar
+      # and npm can read one tarball differently (npm cleans up names such as
+      # package//package.json), so the tarball is unpacked once here, and npm
+      # publishes the package.json that is checked. The folder must hold only
+      # package/, with no links in it, and stays apart from the working folder,
+      # whose .npmrc npm would read.
+      - name: Unpack the tarball and check its npm settings
         env:
           TARBALL: ${{ needs.build.outputs.tarball }}
         shell: bash
         run: |
-          [ "$(tar -tzf "$TARBALL" | grep -Ec '^[^/]+/package\.json$')" = 1 ]
-          tar -xzOf "$TARBALL" package/package.json |
-            jq -e '.name == "@resnitch/mcp" and .publishConfig == {"access": "public"}'
-      # A tarball runs no lifecycle scripts; --ignore-scripts makes sure.
-      # Trusted publishing adds provenance by itself; --provenance makes npm fail
-      # rather than publish without it.
+          mkdir unpacked
+          tar -xzf "$TARBALL" -C unpacked
+          [ "$(ls -A unpacked)" = package ]
+          [ -z "$(find unpacked -type l)" ]
+          jq -e '.name == "@resnitch/mcp" and .publishConfig == {"access": "public"}' unpacked/package/package.json
+      # A folder would run its lifecycle scripts; --ignore-scripts stops them.
+      # npm packs the folder again with the same files, so the published file
+      # can have another SHA-256 than the tarball artifact. Trusted publishing
+      # adds provenance by itself; --provenance makes npm fail rather than
+      # publish without it.
       - name: Publish
-        env:
-          TARBALL: ${{ needs.build.outputs.tarball }}
-        run: npm publish "./$TARBALL" --provenance --access public --ignore-scripts
+        run: npm publish ./unpacked/package --provenance --access public --ignore-scripts
