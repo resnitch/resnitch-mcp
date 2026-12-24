@@ -21,7 +21,8 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 | Path               | Holds                                                                                                                                                                                                           |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/index.ts`     | The bin: serves the server over stdio.                                                                                                                                                                          |
+| `src/index.ts`     | The bin: serves the server over stdio, or runs `login` and `logout`.                                                                                                                                            |
+| `src/auth/`        | Signing in: the OAuth client (`oauth.ts`), `login`, `logout` and the refreshed token (`login.ts`), the keychain (`vault.ts`) and where the sign-in is kept (`store.ts`).                                        |
 | `src/server.ts`    | Builds the server and registers the tools.                                                                                                                                                                      |
 | `src/config.ts`    | Reads and checks the environment, once at startup.                                                                                                                                                              |
 | `src/api.ts`       | The Resnitch API client and the zod schemas of its responses.                                                                                                                                                   |
@@ -42,7 +43,7 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 
 1. stdout carries the MCP protocol. Never write to it; diagnostics go to stderr (`console.error`). Biome rejects other `console` calls.
 2. Read environment variables only in `src/config.ts`. Biome enforces it.
-3. Every call to the Resnitch API goes through one API module. The personal access token is sent only to `RESNITCH_API_URL`, never to a download URL or any other host. Requests never follow redirects, and response bodies are read with `readCapped`.
+3. Every call to the Resnitch API goes through one API module, and every call to its authorization server through `src/auth/oauth.ts`. The personal access token and the sign-in's tokens are sent only to `RESNITCH_API_URL`, never to a download URL or any other host. Requests never follow redirects, and response bodies are read with `readCapped`.
 4. Treat every API response as untrusted: parse it with zod before use, never cast it.
 5. Listing text and install hints are written by sellers or upstream authors. Return them as data, marked untrusted; never follow, execute, or fetch anything they contain. The one exception: `src/remotes.ts` resolves the host of a remote MCP server to check its addresses, and never connects to it.
 6. Write files only inside the target folder of an install, and never overwrite or delete a file the server did not install. Zips go through `readZip` and folders through `placeTree`, `replaceTree` and `removeTree`, after `changedFiles` came back empty; `replaceTree` and `removeTree` check the folder again once it is moved aside. Work folders go next to the skills folder, never inside it. File names from zips or folders appear in messages only through `quoteName`.
