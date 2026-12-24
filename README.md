@@ -99,7 +99,7 @@ A token cannot be renewed. Before it expires, make a new one, and revoke the old
 
 ### With the API
 
-You can also create the token with the API. You need an account with a password; if you signed up with Google, make the token in the app. The steps use `curl` and [`jq`](https://jqlang.org).
+You can also create the token with the API. You need an account with a password; if you sign in with Google, make the token in the app. The steps use `curl` and [`jq`](https://jqlang.org).
 
 ```sh
 # Sign in. The password is not echoed and stays out of your shell history.
@@ -118,7 +118,7 @@ curl -s -X POST https://api.resnitch.com/api/v1/tokens \
 unset ACCESS_TOKEN
 ```
 
-If the last step prints `null`, the email or password was wrong, the account uses two-factor authentication (use the app instead), you signed in too often in the last minute, or you already have 20 active tokens (revoke one in the app). `expires_in_days` is 1 to 365, and `scopes` takes the scopes in the table above.
+If the last step prints `null`, the email or password was wrong, the account uses two-factor authentication (use the app instead), there were too many sign-ins in the last minute (wait a minute and try again), you already have 20 active tokens (revoke one in the app), or the API refused a value you changed. `expires_in_days` is 1 to 365, and `scopes` takes the scopes in the table above.
 
 ## What your agent can do
 
