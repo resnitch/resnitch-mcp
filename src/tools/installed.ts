@@ -3,7 +3,7 @@ import * as z from "zod";
 import type { Api, LibraryEntry } from "../api.ts";
 import { type ClientId, clientId, clientIds } from "../clients.ts";
 import { type InstallRecord, readManifest } from "../manifest.ts";
-import { json } from "../result.ts";
+import { json, untrusted } from "../result.ts";
 
 const clientInput = z.object({
   client: clientId.optional().describe("One client's installs; all clients when omitted"),
@@ -58,7 +58,7 @@ export function registerInstalledTools(server: McpServer, api: Api, home: string
     {
       title: "Check installed Resnitch items for updates",
       description:
-        "Compare installed items with the newest approved version in the user's library. Reports updates; installs nothing. Needs RESNITCH_TOKEN with library:read.",
+        "Compare installed items with the newest approved version in the user's library. Reports updates with the new version's changelog, written by the seller, and its scan result; installs nothing. Needs RESNITCH_TOKEN with library:read.",
       inputSchema: clientInput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -69,6 +69,7 @@ export function registerInstalledTools(server: McpServer, api: Api, home: string
       }
       const library = new Map((await api.allLibrary()).map((entry) => [entry.id, entry]));
       return json({
+        notice: untrusted,
         updates: installs.map((record) => ({
           client: record.client,
           handle: record.handle,
@@ -76,7 +77,7 @@ export function registerInstalledTools(server: McpServer, api: Api, home: string
           installed: record.semver,
           ...status(record, library.get(record.entry_id)),
         })),
-        note: "Updates are never automatic. Show them to the user and run update only for those they confirm.",
+        note: "Updates are never automatic. Show them to the user, with the changelog and scan, and run update only for those they confirm.",
       });
     },
   );
@@ -97,5 +98,14 @@ function status(record: InstallRecord, entry: LibraryEntry | undefined) {
     status: "update_available" as const,
     latest: latest.semver,
     latest_sha256: latest.sha256,
+    ...about(latest),
   };
+}
+
+/**
+ * The changelog (seller text, untrusted) and scan of the version an update
+ * installs, left out when the API does not send them (before resnitch-api#272).
+ */
+export function about(latest: LibraryEntry["latest_version"]) {
+  return { changelog: latest?.changelog, scan: latest?.scan };
 }

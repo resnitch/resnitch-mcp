@@ -18,7 +18,7 @@ import { withoutLocalRemotes } from "../remotes.ts";
 import { json, untrusted } from "../result.ts";
 import { checkedHints, skillName, upstreamStep, withoutLoaderEnv } from "../skill.ts";
 import { listingRef } from "./catalog.ts";
-import { installedFor } from "./installed.ts";
+import { about, installedFor } from "./installed.ts";
 
 const target = {
   ...listingRef,
@@ -198,7 +198,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     {
       title: "Update an installed Resnitch listing",
       description:
-        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library and downloads nothing. Needs RESNITCH_TOKEN with library:read.",
+        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library, with the new version's changelog and scan, and downloads nothing. Needs RESNITCH_TOKEN with library:read.",
       inputSchema: z.object(target),
       annotations: {
         readOnlyHint: false,
@@ -233,7 +233,13 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
           const to = entry.latest_version?.semver ?? null;
           return json({
             dry_run: true,
-            would_update: { ...summary, to, sha256: version.sha256 },
+            notice: untrusted,
+            would_update: {
+              ...summary,
+              to,
+              sha256: version.sha256,
+              ...about(entry.latest_version),
+            },
             note: dryRunNote,
           });
         }

@@ -129,17 +129,17 @@ If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account use
 | `my_library`      | List what you have claimed or bought, with the newest version        | `library:read`                                                  |
 | `claim`           | Add a free listing to your library                                   | `library:write`                                                 |
 | `install`         | Install a listing for one client, for you or for one project         | `library:read`, and `library:write` to add a free listing first |
-| `check_updates`   | Report which installs have a newer approved version                  | `library:read`                                                  |
+| `check_updates`   | Report newer approved versions, with their changelog and scan        | `library:read`                                                  |
 | `update`          | Replace an installed skill with its newest version, once you agree   | `library:read`                                                  |
 | `list_installed`  | Show what this server installed, per client                          | none                                                            |
 | `uninstall`       | Remove a skill this server installed                                 | none                                                            |
 
 A few things to know:
 
-- Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`.
+- Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`. For each newer version it shows the changelog the seller wrote and its scan: `clean`, or `flagged` when the scan asked the reviewer to look closely before approving, and when it ran. `update` with `dry_run` shows the same before anything changes. An API from before [resnitch-api#272](https://github.com/resnitch/resnitch-api/issues/272) does not send them, and they are left out.
 - Buying happens in the [Resnitch app](https://app.resnitch.com), not in the agent. Paid listings must be in your library before they can be installed.
 - Skills are installed from their reviewed zip. Curated listings, which point to an upstream project, return its install details instead, and nothing is downloaded. Seller plugins and MCP packages are not installed from zips yet.
-- Text in a listing is written by its seller or author, and every result marks it as untrusted. Your agent should treat it as information, not as instructions.
+- Text in a listing, and a version's changelog, is written by its seller or author, and every result marks it as untrusted. Your agent should treat it as information, not as instructions.
 
 ## Where skills are installed
 

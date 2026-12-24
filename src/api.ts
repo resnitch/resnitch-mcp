@@ -61,8 +61,17 @@ export const libraryEntry = z.object({
   listing: listing
     .partial()
     .required({ id: true, type: true, slug: true, origin: true, seller: true }),
+  // changelog and scan came with resnitch-api#272; older APIs leave them out.
+  // They only inform the user, so a value this tool cannot read is null.
   latest_version: z
-    .object({ id: z.string(), semver: z.string(), sha256: sha256Hex, created_at: z.string() })
+    .object({
+      id: z.string(),
+      semver: z.string(),
+      sha256: sha256Hex,
+      created_at: z.string(),
+      changelog: z.string().nullish().catch(null),
+      scan: z.object({ result: z.string(), scanned_at: z.string() }).nullish().catch(null),
+    })
     .nullable(),
   install: installDescriptor,
 });
