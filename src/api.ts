@@ -123,7 +123,8 @@ export class ApiError extends Error {
 
 export type ApiOptions = {
   apiUrl: string;
-  token: string | undefined;
+  /** A personal access token, or the stored sign-in's (see auth/login.ts). */
+  token: string | undefined | (() => Promise<string | undefined>);
   fetch?: typeof globalThis.fetch;
 };
 
@@ -150,12 +151,7 @@ export function createApi(options: ApiOptions) {
       "user-agent": `resnitch-mcp/${pkg.version}`,
     };
     if (auth) {
-      if (options.token === undefined) {
-        throw new Error(
-          "This needs a Resnitch personal access token: set RESNITCH_TOKEN in the MCP server's configuration",
-        );
-      }
-      headers.authorization = `Bearer ${options.token}`;
+      headers.authorization = `Bearer ${await bearer(options.token)}`;
     }
     let response: Response;
     try {
@@ -238,6 +234,16 @@ export function createApi(options: ApiOptions) {
 
 export type Api = ReturnType<typeof createApi>;
 
+async function bearer(token: ApiOptions["token"]): Promise<string> {
+  const value = typeof token === "function" ? await token() : token;
+  if (value === undefined) {
+    throw new Error(
+      "This needs you to sign in to Resnitch: run `npx @resnitch/mcp login`, or set RESNITCH_TOKEN in the MCP server's configuration",
+    );
+  }
+  return value;
+}
+
 function parseJson(raw: Buffer): unknown {
   try {
     return JSON.parse(raw.toString("utf8"));
@@ -277,7 +283,7 @@ function apiError(status: number, body: z.infer<typeof envelope> | undefined): A
   let message = body?.message ?? `HTTP ${String(status)}`;
   if (status === 401) {
     message =
-      "The API refused RESNITCH_TOKEN: it is unknown, revoked or expired. Create a new token.";
+      "The API refused the token: it is unknown, revoked or expired. Run `npx @resnitch/mcp login`, or create a new RESNITCH_TOKEN.";
   } else if (status === 429) {
     message = "The Resnitch API is rate limiting these requests; try again in a minute.";
   } else if (status >= 500) {

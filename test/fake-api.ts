@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -117,4 +118,125 @@ export function libraryEntry(overrides: Record<string, unknown> = {}) {
     },
     ...overrides,
   };
+}
+
+const oauthJson = (body: unknown, status = 200) => Response.json(body, { status });
+const grantError = () => oauthJson({ error: "invalid_grant", error_description: "nope" }, 400);
+
+/**
+ * A fake of the API's OAuth server (resnitch-api#261) on a FakeApi, with one
+ * user who approves every request. Refresh tokens rotate, and a used one
+ * presented again revokes its grant, as the API does.
+ */
+export class FakeAuth {
+  readonly origin: string;
+  metadata: Record<string, unknown>;
+  /** What approve answers in the redirect, over the code and state. */
+  extra: Record<string, string> = {};
+  readonly registered: unknown[] = [];
+  readonly revokedGrants = new Set<number>();
+  readonly accessTokens = new Map<string, number>();
+  private readonly codes = new Map<string, URLSearchParams>();
+  private readonly refreshTokens = new Map<string, { grant: number; used: boolean }>();
+  private grants = 0;
+  private serial = 0;
+
+  constructor(fake: FakeApi, origin = "https://api.test") {
+    this.origin = origin;
+    this.metadata = {
+      issuer: origin,
+      authorization_endpoint: `${origin}/oauth/authorize`,
+      token_endpoint: `${origin}/oauth/token`,
+      registration_endpoint: `${origin}/oauth/register`,
+      revocation_endpoint: `${origin}/oauth/revoke`,
+      code_challenge_methods_supported: ["S256"],
+      client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
+    };
+    fake
+      .on("GET", /^\/\.well-known\/oauth-authorization-server$/, () => oauthJson(this.metadata))
+      .on("POST", /^\/oauth\/register$/, async (request) => {
+        this.registered.push(await request.json());
+        return oauthJson({ client_id: "rsn_client_registered" }, 201);
+      })
+      .on("POST", /^\/oauth\/token$/, async (request) =>
+        this.token(new URLSearchParams(await request.text())),
+      )
+      .on("POST", /^\/oauth\/revoke$/, async (request) => {
+        const form = new URLSearchParams(await request.text());
+        const token = form.get("token") ?? "";
+        const grant = this.refreshTokens.get(token)?.grant ?? this.accessTokens.get(token);
+        if (grant !== undefined) {
+          this.revokedGrants.add(grant);
+        }
+        return oauthJson({});
+      });
+  }
+
+  /** Whether token is a live access token. */
+  live(token: string): boolean {
+    const grant = this.accessTokens.get(token);
+    return grant !== undefined && !this.revokedGrants.has(grant);
+  }
+
+  /** The browser and the consent page: approves url and follows the redirect back. */
+  async approve(url: string): Promise<Response> {
+    const q = new URL(url).searchParams;
+    if (q.get("code_challenge_method") !== "S256" || q.get("resource") !== this.origin) {
+      throw new Error(`bad authorization request ${url}`);
+    }
+    const code = `code-${String(++this.serial)}`;
+    this.codes.set(code, q);
+    const back = new URL(q.get("redirect_uri") ?? "");
+    back.search = new URLSearchParams({
+      code,
+      state: q.get("state") ?? "",
+      iss: this.origin,
+      ...this.extra,
+    }).toString();
+    return globalThis.fetch(back);
+  }
+
+  private token(form: URLSearchParams): Response {
+    if (form.get("resource") !== this.origin) {
+      return oauthJson({ error: "invalid_target" }, 400);
+    }
+    let grant: number;
+    if (form.get("grant_type") === "authorization_code") {
+      const q = this.codes.get(form.get("code") ?? "");
+      this.codes.delete(form.get("code") ?? "");
+      const verifier = form.get("code_verifier") ?? "";
+      const challenge = createHash("sha256").update(verifier).digest("base64url");
+      if (
+        !q ||
+        q.get("client_id") !== form.get("client_id") ||
+        q.get("redirect_uri") !== form.get("redirect_uri") ||
+        q.get("code_challenge") !== challenge
+      ) {
+        return grantError();
+      }
+      grant = ++this.grants;
+    } else {
+      const old = this.refreshTokens.get(form.get("refresh_token") ?? "");
+      if (!old || this.revokedGrants.has(old.grant)) {
+        return grantError();
+      }
+      if (old.used) {
+        this.revokedGrants.add(old.grant);
+        return grantError();
+      }
+      old.used = true;
+      grant = old.grant;
+    }
+    const n = String(++this.serial);
+    this.accessTokens.set(`rsn_oat_${n}`, grant);
+    this.refreshTokens.set(`rsn_ort_${n}`, { grant, used: false });
+    return oauthJson({
+      access_token: `rsn_oat_${n}`,
+      token_type: "Bearer",
+      expires_in: 3600,
+      refresh_token: `rsn_ort_${n}`,
+      scope: "library:read library:write",
+    });
+  }
 }
