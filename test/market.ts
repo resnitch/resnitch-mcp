@@ -5,7 +5,9 @@ import { type ZipEntryInput, zip } from "./zip-writer.ts";
 // A fake marketplace behind the fake API: a catalog, the user's library, and
 // the zips of approved versions, with the routes of resnitch-api#59.
 
-type Version = { id: string; semver: string; zip: Buffer; sha256: string };
+// about is what the library adds to a version: its changelog and scan
+// (resnitch-api#272), left out as an older API does when it is not given.
+type Version = { id: string; semver: string; zip: Buffer; sha256: string; about: object };
 type Item = { listing: ReturnType<typeof listing>; versions: Version[]; install?: unknown };
 
 export const skillZip = (name: string, body = "Body.", extra: ZipEntryInput[] = []) =>
@@ -100,9 +102,9 @@ export class Market {
     return item;
   }
 
-  release(key: string, semver: string, body: Buffer) {
+  release(key: string, semver: string, body: Buffer, about: object = {}) {
     const sha256 = createHash("sha256").update(body).digest("hex");
-    this.items.get(key)?.versions.push({ id: this.id(), semver, zip: body, sha256 });
+    this.items.get(key)?.versions.push({ id: this.id(), semver, zip: body, sha256, about });
   }
 
   /** The sha256 of a listing's newest version. */
@@ -140,6 +142,7 @@ export class Market {
             semver: latest.semver,
             sha256: latest.sha256,
             created_at: "2026-12-05T00:00:00Z",
+            ...latest.about,
           }
         : null,
       install,
