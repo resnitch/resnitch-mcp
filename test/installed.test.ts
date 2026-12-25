@@ -184,6 +184,7 @@ describe("check_updates", () => {
       record({ slug: "gone", entry_id: "e-gone" }),
       record({ slug: "older-api", entry_id: "e-older" }),
       record({ slug: "odd-scan", entry_id: "e-odd" }),
+      record({ slug: "new-values", entry_id: "e-new" }),
     ]);
     const newer = libraryEntry().latest_version;
     const scan = { result: "clean", scanned_at: "2026-12-04T01:00:00Z" };
@@ -216,9 +217,15 @@ describe("check_updates", () => {
         }),
         // An API from before resnitch-api#272 sends neither field.
         libraryEntry({ id: "e-older" }),
+        // A value this server cannot read is left out; null keeps the API's
+        // meaning, and a result value a newer API adds is passed on.
         libraryEntry({
           id: "e-odd",
           latest_version: { ...newer, changelog: null, scan: { result: 1 } },
+        }),
+        libraryEntry({
+          id: "e-new",
+          latest_version: { ...newer, changelog: 5, scan: { ...scan, result: "new-value" } },
         }),
       ],
     ];
@@ -244,12 +251,15 @@ describe("check_updates", () => {
         { slug: "pending", status: "no_approved_version" },
         { slug: "gone", status: "not_in_library" },
         { slug: "older-api", status: "update_available", latest: "1.1.0" },
-        { slug: "odd-scan", status: "update_available", changelog: null, scan: null },
+        { slug: "odd-scan", status: "update_available", changelog: null },
+        { slug: "new-values", status: "update_available", scan: { ...scan, result: "new-value" } },
       ],
     });
     const updates = (result.data as { updates: object[] }).updates;
     expect(updates[4]).not.toHaveProperty("changelog");
     expect(updates[4]).not.toHaveProperty("scan");
+    expect(updates[5]).not.toHaveProperty("scan");
+    expect(updates[6]).not.toHaveProperty("changelog");
     expect(fake.requests.map((request) => new URL(request.url).search)).toEqual([
       "?limit=50&offset=0",
       "?limit=50&offset=50",

@@ -17,7 +17,7 @@ import { readManifest, updateManifest } from "../manifest.ts";
 import { withoutLocalRemotes } from "../remotes.ts";
 import { json, untrusted } from "../result.ts";
 import { checkedHints, skillName, upstreamStep, withoutLoaderEnv } from "../skill.ts";
-import { about, installedFor } from "./installed.ts";
+import { about, installedFor, scanMeaning } from "./installed.ts";
 import { type Target, target } from "./target.ts";
 
 const dryRunNote = "Dry run: nothing was downloaded, claimed or written.";
@@ -219,7 +219,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
               sha256: version.sha256,
               ...about(entry.latest_version),
             },
-            note: dryRunNote,
+            note: `${dryRunNote} ${scanMeaning}`,
           });
         }
         const got = await fetchVersion(api, entry);

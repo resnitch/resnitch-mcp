@@ -77,7 +77,7 @@ export function registerInstalledTools(server: McpServer, api: Api, home: string
           installed: record.semver,
           ...status(record, library.get(record.entry_id)),
         })),
-        note: "Updates are never automatic. Show them to the user, with the changelog and scan, and run update only for those they confirm.",
+        note: `Updates are never automatic. Show them to the user, with the changelog and scan, and run update only for those they confirm. ${scanMeaning} A changelog longer than ${String(changelogCap)} characters is cut and marked changelog_truncated; update with dry_run shows it in full.`,
       });
     },
   );
@@ -99,8 +99,26 @@ function status(record: InstallRecord, entry: LibraryEntry | undefined) {
     latest: latest.semver,
     latest_sha256: latest.sha256,
     ...about(latest),
+    ...cut(latest.changelog),
   };
 }
+
+// One long changelog must not push the other updates past a client's limit on
+// tool results.
+const changelogCap = 1000;
+
+/** The changelog cut at changelogCap UTF-16 units, or nothing when it fits. */
+function cut(changelog: string | null | undefined) {
+  if (changelog == null || changelog.length <= changelogCap) {
+    return {};
+  }
+  // A cut through a surrogate pair leaves U+FFFD rather than half a pair.
+  return { changelog: changelog.slice(0, changelogCap).toWellFormed(), changelog_truncated: true };
+}
+
+/** What the scan values mean, as the API describes result. */
+export const scanMeaning =
+  "scan.result is clean when the scan made no CAUTION recommendation and found nothing above MEDIUM (it may still have lower findings), or flagged when it asked the reviewer to look closely and the reviewer approved the version after that; scan is null when no finished scan is recorded.";
 
 /**
  * The changelog (seller text, untrusted) and scan of the version an update
