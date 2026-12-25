@@ -96,7 +96,7 @@ describe("my_library", () => {
     expect((await session.call("my_library", {})).text).toContain("set RESNITCH_TOKEN");
     await session.close();
     session = await connect(fake, { token: testToken });
-    expect((await session.call("my_library", {})).text).toContain("refused RESNITCH_TOKEN");
+    expect((await session.call("my_library", {})).text).toContain("refused the token");
     await session.close();
     session = await connect(fake, { token: `rsn_pat_${"b".repeat(43)}` });
     expect((await session.call("my_library", {})).text).toContain("missing the library:read scope");

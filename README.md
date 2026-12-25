@@ -15,28 +15,43 @@ Every download is checked against its published SHA-256 hash before it touches y
 
 ## Quick start
 
-You need Node.js 22.2 or later.
+### Remote server: nothing to install
+
+For searching the catalog, your library, and claiming free listings, add the remote server and sign in with your Resnitch account in the browser:
+
+```sh
+claude mcp add --transport http resnitch https://mcp.resnitch.com/mcp
+```
+
+In claude.ai and Claude Desktop, add a custom connector with the URL `https://mcp.resnitch.com/mcp`. Other clients that take remote servers use the same URL. You can remove its access any time under connected apps in the [Resnitch app](https://app.resnitch.com).
+
+The remote server cannot write to your disk, so it does not install. For that, use the local package.
+
+### Local package: install, update and uninstall
+
+You need Node.js 22.2 or later. Sign in once, in the browser:
+
+```sh
+npx -y @resnitch/mcp login
+```
+
+Then add the server to your client. No token goes in the config.
 
 **Claude Code**
 
 ```sh
-claude mcp add --env RESNITCH_TOKEN=rsn_pat_... --transport stdio --scope user resnitch -- npx -y @resnitch/mcp
+claude mcp add --transport stdio --scope user resnitch -- npx -y @resnitch/mcp
 ```
-
-Replace `rsn_pat_...` with your token. The server stops if the token is not a valid one, so to search only, leave `--env RESNITCH_TOKEN=...` out: searching the catalog works without a token. You need one to install from your library. See [Personal access token](#personal-access-token).
 
 <details>
 <summary><strong>Claude Code, per project (<code>.mcp.json</code>)</strong></summary>
-
-The token is read from your environment, so it never lands in the repository.
 
 ```json
 {
   "mcpServers": {
     "resnitch": {
       "command": "npx",
-      "args": ["-y", "@resnitch/mcp"],
-      "env": { "RESNITCH_TOKEN": "${RESNITCH_TOKEN}" }
+      "args": ["-y", "@resnitch/mcp"]
     }
   }
 }
@@ -47,13 +62,10 @@ The token is read from your environment, so it never lands in the repository.
 <details>
 <summary><strong>Codex (<code>~/.codex/config.toml</code>)</strong></summary>
 
-`env_vars` forwards the token from the shell that starts Codex.
-
 ```toml
 [mcp_servers.resnitch]
 command = "npx"
 args = ["-y", "@resnitch/mcp"]
-env_vars = ["RESNITCH_TOKEN"]
 ```
 
 </details>
@@ -61,15 +73,12 @@ env_vars = ["RESNITCH_TOKEN"]
 <details>
 <summary><strong>Cursor (<code>~/.cursor/mcp.json</code>)</strong></summary>
 
-Keep this file in your user folder, never in a repository.
-
 ```json
 {
   "mcpServers": {
     "resnitch": {
       "command": "npx",
-      "args": ["-y", "@resnitch/mcp"],
-      "env": { "RESNITCH_TOKEN": "rsn_pat_..." }
+      "args": ["-y", "@resnitch/mcp"]
     }
   }
 }
@@ -77,11 +86,22 @@ Keep this file in your user folder, never in a repository.
 
 </details>
 
-Other MCP clients work the same way: run `npx -y @resnitch/mcp` over stdio and pass `RESNITCH_TOKEN` in its environment.
+Other MCP clients work the same way: run `npx -y @resnitch/mcp` over stdio. The local package searches the catalog too, so you do not need the remote server beside it.
+
+## Signing in
+
+`npx -y @resnitch/mcp login` opens the browser at Resnitch, where you approve access to your library. It asks for `library:read`, to list and install what you own, and `library:write`, to add free listings to your library.
+
+- The sign-in is kept in your system's keychain: the macOS keychain, the Secret Service keyring on Linux (through `secret-tool`), or a file encrypted for your Windows account (DPAPI). On a Linux machine without a keyring, it goes to a file under `~/.resnitch` that only you can read, and `login` says so.
+- The server renews its access when it runs. Signing in again replaces the earlier sign-in.
+- `npx -y @resnitch/mcp logout` revokes the sign-in at Resnitch and removes it from your machine. You can also remove it under connected apps in the app.
+- Searching works without signing in.
+
+For scripts and CI, set `RESNITCH_TOKEN` to a personal access token instead. When it is set, it is used and the sign-in is not.
 
 ## Personal access token
 
-Make the token in the Resnitch app. It works for every account, including one created with Google or one with two-factor authentication.
+A personal access token is for scripts and CI, where nobody can sign in through a browser. Make it in the Resnitch app. It works for every account, including one created with Google or one with two-factor authentication.
 
 1. Sign in at [app.resnitch.com/sign-in](https://app.resnitch.com/sign-in).
 2. Open your profile and pick the **Token API** tab, or go to [app.resnitch.com/profile?tab=tokens](https://app.resnitch.com/profile?tab=tokens).
@@ -95,7 +115,7 @@ Give it only the scopes you need. `library:write` does not include `library:read
 | `library:read`  | Baca pustaka         | List your library, check for updates, install what you own                                      |
 | `library:write` | Klaim listing gratis | Add free listings to your library, which `install` does first for a free listing you do not own |
 
-A token cannot be renewed. Before it expires, make a new one, and revoke the old one on the same tab. The token is sent only to the Resnitch API, never to download links or any other host.
+A token cannot be renewed. Before it expires, make a new one, and revoke the old one on the same tab. The token is sent only to the Resnitch API, never to download links or any other host. Pass it in the server's environment as `RESNITCH_TOKEN`, for example with `claude mcp add --env RESNITCH_TOKEN=rsn_pat_...`. The server stops if the token is not a valid one.
 
 ### With the API
 
@@ -122,7 +142,7 @@ If the last step prints `null`, the email or password was wrong, the account use
 
 ## What your agent can do
 
-| Tool              | What it does                                                         | Token                                                           |
+| Tool              | What it does                                                         | Scope                                                           |
 | ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `search_listings` | Search the catalog by keyword, type, category or badge               | none                                                            |
 | `get_listing`     | Show one listing: description, tags, attribution and how it installs | none                                                            |
@@ -136,6 +156,7 @@ If the last step prints `null`, the email or password was wrong, the account use
 
 A few things to know:
 
+- Tools with a scope need you to [sign in](#signing-in); the others work without it.
 - Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`.
 - Buying will happen in the [Resnitch app](https://app.resnitch.com), not in the agent. Paid listings must be in your library before they can be installed.
 - Skills are installed from their reviewed zip. Curated listings, which point to an upstream project, return its install details instead, and nothing is downloaded. Seller plugins and MCP packages are not installed from zips yet.
@@ -161,7 +182,7 @@ What it installed is recorded in `~/.resnitch/manifests/<client>.json`.
 - **Verified downloads.** Each zip is checked against its SHA-256 hash, then unpacked in memory with checks on paths, file types and sizes, and moved into place in one step.
 - **Your files stay yours.** Install, update and uninstall stop if a folder was not created by this server, or if a file in it was added, changed or removed since the install.
 - **Checked install details.** Package names, versions, environment variables and remote server addresses from curated listings are checked before your agent sees them. Anything unsafe is left out or refused, with the reason.
-- **One destination for your token.** It goes only to the API at `RESNITCH_API_URL`, over HTTPS.
+- **One destination for your token.** The sign-in and `RESNITCH_TOKEN` go only to the API at `RESNITCH_API_URL`, over HTTPS, and the sign-in never into a config file.
 
 The full list of checks, and what each one refuses, is in [How the server works](docs/how-it-works.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -169,7 +190,7 @@ The full list of checks, and what each one refuses, is in [How the server works]
 
 | Variable           | Default                    | Description                                                             |
 | ------------------ | -------------------------- | ----------------------------------------------------------------------- |
-| `RESNITCH_TOKEN`   | none                       | Your personal access token (`rsn_pat_...`)                              |
+| `RESNITCH_TOKEN`   | none                       | A personal access token (`rsn_pat_...`), used instead of the sign-in    |
 | `RESNITCH_API_URL` | `https://api.resnitch.com` | The API to use. HTTPS only, except `localhost` and loopback for testing |
 
 ## Development

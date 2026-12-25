@@ -148,3 +148,20 @@ describe("the bin with a bad configuration", () => {
     expect(run.stderr).toContain("RESNITCH_API_URL must be an https:// origin");
   });
 });
+
+describe("the bin's commands", () => {
+  const env = () => ({ ...getDefaultEnvironment(), HOME: home, RESNITCH_API_URL: api.url });
+
+  it("refuses an unknown command", () => {
+    const run = spawnSync(process.execPath, [bin, "logn"], { env: env(), encoding: "utf8" });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('unknown command "logn"');
+  });
+
+  it("signs out of nothing when nobody signed in", () => {
+    const run = spawnSync(process.execPath, [bin, "logout"], { env: env(), encoding: "utf8" });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain(`Not signed in to ${api.url}.`);
+  });
+});
