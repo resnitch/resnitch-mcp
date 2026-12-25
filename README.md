@@ -88,7 +88,7 @@ Make the token in the Resnitch app. It works for every account, including one cr
 3. Name the token, pick how long it lasts (7 days to 1 year), and select the scopes in the table below. The app is in Indonesian, so the table also gives each scope's label there.
 4. Copy the token. It is shown once; Resnitch stores only its hash.
 
-Give it only the scopes you need. `library:write` does not include `library:read`, so select both if the agent should also add free listings. The server does not use `profile:read`.
+Give it only the scopes you need. `library:write` does not include `library:read`, so select both if the agent should also add free listings. The server does not use `profile:read` (Baca profil).
 
 | Scope           | Label in the app     | Lets the agent                                                                                  |
 | --------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
@@ -99,7 +99,7 @@ A token cannot be renewed. Before it expires, make a new one, and revoke the old
 
 ### With the API
 
-You can also create the token with the API. You need an account with a password: one created with Google has none until you set one with Forgot password. The steps use `curl` and [`jq`](https://jqlang.org).
+You can also create the token with the API. You need an account with a password; if you sign in with Google, make the token in the app. The steps use `curl` and [`jq`](https://jqlang.org).
 
 ```sh
 # Sign in. The password is not echoed and stays out of your shell history.
@@ -118,7 +118,7 @@ curl -s -X POST https://api.resnitch.com/api/v1/tokens \
 unset ACCESS_TOKEN
 ```
 
-If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account uses two-factor authentication, which this sign-in does not handle; use the app instead. `expires_in_days` is 1 to 365, and `scopes` takes the scopes in the table above.
+If the last step prints `null`, the email or password was wrong, the account uses two-factor authentication (use the app instead), there were too many sign-ins in the last minute (wait a minute and try again), you already have 20 active tokens (revoke one in the app), or the API refused a value you changed. `expires_in_days` is 1 to 365, and `scopes` takes the scopes in the table above.
 
 ## What your agent can do
 
@@ -137,7 +137,7 @@ If `ACCESS_TOKEN` is `null`, the email or password was wrong, or the account use
 A few things to know:
 
 - Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`. For each newer version it shows the changelog the seller wrote and its scan: `clean`, or `flagged` when the scan asked the reviewer to look closely before approving, and when it ran. `update` with `dry_run` shows the same before anything changes. An API from before [resnitch-api#272](https://github.com/resnitch/resnitch-api/issues/272) does not send them, and they are left out.
-- Buying happens in the [Resnitch app](https://app.resnitch.com), not in the agent. Paid listings must be in your library before they can be installed.
+- Buying will happen in the [Resnitch app](https://app.resnitch.com), not in the agent. Paid listings must be in your library before they can be installed.
 - Skills are installed from their reviewed zip. Curated listings, which point to an upstream project, return its install details instead, and nothing is downloaded. Seller plugins and MCP packages are not installed from zips yet.
 - Text in a listing, and a version's changelog, is written by its seller or author, and every result marks it as untrusted. Your agent should treat it as information, not as instructions.
 
