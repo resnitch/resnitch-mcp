@@ -177,7 +177,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     {
       title: "Update an installed Resnitch listing",
       description:
-        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library, with the new version's changelog and scan, and downloads nothing. Needs RESNITCH_TOKEN with library:read.",
+        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library and downloads nothing: it shows the new version's changelog and scan, and under refused the files that changed. Needs RESNITCH_TOKEN with library:read.",
       inputSchema: z.object(target),
       annotations: {
         readOnlyHint: false,
@@ -198,8 +198,10 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
           return json({ up_to_date: true, semver: old.semver, path: old.path });
         }
         const changed = await changedFiles(old.path, old.files);
-        if (changed !== null && changed.length > 0) {
-          throw new Error(describeChanges(old.path, changed));
+        const refused =
+          changed !== null && changed.length > 0 ? describeChanges(old.path, changed) : undefined;
+        if (refused !== undefined && !args.dry_run) {
+          throw new Error(refused);
         }
         const version = approvedVersion(entry);
         const summary = {
@@ -219,6 +221,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
               sha256: version.sha256,
               ...about(entry.latest_version),
             },
+            refused,
             note: `${dryRunNote} ${scanMeaning}`,
           });
         }

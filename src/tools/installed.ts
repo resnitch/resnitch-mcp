@@ -118,11 +118,12 @@ function cut(changelog: string | null | undefined) {
 
 /** What the scan values mean, as the API describes result. */
 export const scanMeaning =
-  "scan.result is clean when the scan made no CAUTION recommendation and found nothing above MEDIUM (it may still have lower findings), or flagged when it asked the reviewer to look closely and the reviewer approved the version after that; scan is null when no finished scan is recorded.";
+  "scan.result is clean when the scan made no CAUTION recommendation and found nothing above MEDIUM (it may still have lower findings), or flagged when it asked the reviewer to look closely and the reviewer approved the version after that; scan is null when no finished scan is recorded, and missing when the API sent no scan this server can read. Without a scan the result is unknown, not clean.";
 
 /**
  * The changelog (seller text, untrusted) and scan of the version an update
- * installs, left out when the API does not send them (before resnitch-api#272).
+ * installs, each left out when the API does not send it (before
+ * resnitch-api#272) or sends a value this server cannot read.
  */
 export function about(latest: LibraryEntry["latest_version"]) {
   return { changelog: latest?.changelog, scan: latest?.scan };
