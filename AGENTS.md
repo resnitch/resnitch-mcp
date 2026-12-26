@@ -4,7 +4,7 @@ Instructions for AI coding agents in this repo. Human contributors follow the sa
 
 ## Project
 
-The Resnitch MCP server for buyers: a local stdio MCP server, published as `@resnitch/mcp`, that searches the Resnitch catalog and installs, updates, and removes listings on the buyer's machine. TypeScript in strict mode, the official MCP TypeScript SDK (`@modelcontextprotocol/server`), zod, Vitest, tsdown. It talks only to the Resnitch API ([resnitch/resnitch-api](https://github.com/resnitch/resnitch-api)) and to the short-lived download URLs the API hands out.
+The Resnitch MCP server for buyers: a local stdio MCP server, published as `@resnitch/mcp`, that searches the Resnitch catalog and installs, updates, and removes listings on the buyer's machine. TypeScript in strict mode, the official MCP TypeScript SDK (`@modelcontextprotocol/server`), zod, Vitest, tsdown. It talks only to the Resnitch API and to the short-lived download URLs the API hands out.
 
 ## Commands
 
