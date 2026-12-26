@@ -306,5 +306,6 @@ describe("describeChanges", () => {
     const text = describeChanges("/s/x", names);
     expect(text).toContain('"a\\u202eb", "f0"');
     expect(text).toContain('"f8" and 2 more.');
+    expect(text).toMatch(/\. Ask the user to restore the folder .+ whole folder away, first\.$/);
   });
 });

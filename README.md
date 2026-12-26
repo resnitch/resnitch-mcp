@@ -129,17 +129,17 @@ If the last step prints `null`, the email or password was wrong, the account use
 | `my_library`      | List what you have claimed or bought, with the newest version        | `library:read`                                                  |
 | `claim`           | Add a free listing to your library                                   | `library:write`                                                 |
 | `install`         | Install a listing for one client, for you or for one project         | `library:read`, and `library:write` to add a free listing first |
-| `check_updates`   | Report which installs have a newer approved version                  | `library:read`                                                  |
+| `check_updates`   | Report newer approved versions, with their changelog and scan        | `library:read`                                                  |
 | `update`          | Replace an installed skill with its newest version, once you agree   | `library:read`                                                  |
 | `list_installed`  | Show what this server installed, per client                          | none                                                            |
 | `uninstall`       | Remove a skill this server installed                                 | none                                                            |
 
 A few things to know:
 
-- Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`.
+- Updates are never automatic. `check_updates` only reports, and the agent asks you before it runs `update`. For each newer version it shows the changelog the seller wrote, cut at 1,000 characters, and its scan and when it ran: `clean` when the scan made no CAUTION recommendation and found nothing above MEDIUM (it may still have lower findings), or `flagged` when it asked the reviewer to look closely before approving. The scan is `null` when no finished scan is recorded. `update` with `dry_run` shows the same, with the full changelog, before anything changes, and names the files you changed since the install, which `update` refuses to replace. A changelog or scan that the API does not send yet, or that this server cannot read, is left out; without a scan the result is unknown, not clean.
 - Buying will happen in the [Resnitch app](https://app.resnitch.com), not in the agent. Paid listings must be in your library before they can be installed.
 - Skills are installed from their reviewed zip. Curated listings, which point to an upstream project, return its install details instead, and nothing is downloaded. Seller plugins and MCP packages are not installed from zips yet.
-- Text in a listing is written by its seller or author, and every result marks it as untrusted. Your agent should treat it as information, not as instructions.
+- Text in a listing, and a version's changelog, is written by its seller or author, and every result marks it as untrusted. Your agent should treat it as information, not as instructions.
 
 ## Where skills are installed
 

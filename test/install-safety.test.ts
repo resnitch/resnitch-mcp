@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readManifest, updateManifest } from "../src/manifest.ts";
+import { untrusted } from "../src/result.ts";
 import { ok } from "./fake-api.ts";
 import { connect, testToken } from "./harness.ts";
 import { Market, skillZip } from "./market.ts";
@@ -205,6 +206,28 @@ describe("dry runs", () => {
     expect(new Set(await readdir(join(skills(), "review")))).toEqual(
       new Set(["SKILL.md", "notes.md"]),
     );
+  });
+
+  it("show an update of a folder with the user's changes, with the whole changelog", async () => {
+    await (await open()).call("install", ref);
+    await writeFile(join(skills(), "review", "SKILL.md"), "my edits");
+    const changelog = "y".repeat(1434);
+    market.release("alice/code-review", "1.1.0", skillZip("review", "v2"), { changelog });
+    const refusal = 'changed since they were installed: "SKILL.md". Nothing was changed.';
+    // refused first, then the changelog the user reads before moving their edits.
+    const downloads = market.api.requests.length;
+    const plan = await session?.call("update", { ...ref, dry_run: true });
+    expect(plan).toMatchObject({ isError: false, data: { notice: untrusted } });
+    expect(plan?.data).toMatchObject({
+      would_update: { to: "1.1.0", changelog },
+      refused: expect.stringContaining(refusal) as unknown,
+      note: expect.stringMatching(/refuses until .+, or moved away as a whole\./) as unknown,
+    });
+    expect(Object.keys(plan?.data ?? {}).slice(0, 2)).toEqual(["dry_run", "refused"]);
+    expect((await session?.call("update", ref))?.text).toContain(refusal);
+    const urls = market.api.requests.slice(downloads).map((r) => r.url);
+    expect(urls.filter((url) => /download|artifacts/.test(url))).toEqual([]);
+    expect(await readFile(join(skills(), "review", "SKILL.md"), "utf8")).toBe("my edits");
   });
 });
 

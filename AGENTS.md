@@ -4,7 +4,7 @@ Instructions for AI coding agents in this repo. Human contributors follow the sa
 
 ## Project
 
-The Resnitch MCP server for buyers: a local stdio MCP server, published as `@resnitch/mcp`, that searches the Resnitch catalog and installs, updates, and removes listings on the buyer's machine. TypeScript in strict mode, the official MCP TypeScript SDK (`@modelcontextprotocol/server`), zod, Vitest, tsdown. It talks only to the Resnitch API ([resnitch/resnitch-api](https://github.com/resnitch/resnitch-api)) and to the short-lived download URLs the API hands out.
+The Resnitch MCP server for buyers: a local stdio MCP server, published as `@resnitch/mcp`, that searches the Resnitch catalog and installs, updates, and removes listings on the buyer's machine. TypeScript in strict mode, the official MCP TypeScript SDK (`@modelcontextprotocol/server`), zod, Vitest, tsdown. It talks only to the Resnitch API and to the short-lived download URLs the API hands out.
 
 ## Commands
 
@@ -26,7 +26,7 @@ The Resnitch MCP server for buyers: a local stdio MCP server, published as `@res
 | `src/config.ts`    | Reads and checks the environment, once at startup.                                                                                                                                                              |
 | `src/api.ts`       | The Resnitch API client and the zod schemas of its responses.                                                                                                                                                   |
 | `src/http.ts`      | Reads response bodies with a size cap.                                                                                                                                                                          |
-| `src/tools/`       | One file per group of tools.                                                                                                                                                                                    |
+| `src/tools/`       | One file per group of tools, and `target.ts`, the input install, update and uninstall share.                                                                                                                    |
 | `src/result.ts`    | Tool result helpers and the untrusted-data notice.                                                                                                                                                              |
 | `src/clients.ts`   | The clients the server installs for, their skills folders, and detection by client name.                                                                                                                        |
 | `src/manifest.ts`  | The per-client manifest of installs in `~/.resnitch/manifests/`.                                                                                                                                                |
