@@ -214,14 +214,21 @@ describe("dry runs", () => {
     const changelog = "y".repeat(1434);
     market.release("alice/code-review", "1.1.0", skillZip("review", "v2"), { changelog });
     const refusal = 'changed since they were installed: "SKILL.md". Nothing was changed.';
-    // The user reads the changelog before deciding whether to move their edits.
+    // refused first, then the changelog the user reads before moving their edits.
+    const downloads = market.api.requests.length;
     const plan = await session?.call("update", { ...ref, dry_run: true });
     expect(plan).toMatchObject({ isError: false, data: { notice: untrusted } });
     expect(plan?.data).toMatchObject({
       would_update: { to: "1.1.0", changelog },
       refused: expect.stringContaining(refusal) as unknown,
+      note: expect.stringContaining(
+        "update refuses until the folder is restored to what was installed",
+      ) as unknown,
     });
+    expect(Object.keys(plan?.data ?? {}).slice(0, 2)).toEqual(["dry_run", "refused"]);
     expect((await session?.call("update", ref))?.text).toContain(refusal);
+    const urls = market.api.requests.slice(downloads).map((r) => r.url);
+    expect(urls.filter((url) => /download|artifacts/.test(url))).toEqual([]);
     expect(await readFile(join(skills(), "review", "SKILL.md"), "utf8")).toBe("my edits");
   });
 });

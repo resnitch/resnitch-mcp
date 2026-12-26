@@ -211,8 +211,8 @@ describe("update", () => {
     expect((await session?.call("check_updates"))?.data).toMatchObject({
       updates: [{ changelog: `${changelog.slice(0, 999)}\uFFFD`, changelog_truncated: true, scan }],
     });
-    const plan = await session?.call("update", { ...ref, dry_run: true });
     const downloads = market.api.requests.length;
+    const plan = await session?.call("update", { ...ref, dry_run: true });
     // The seller's changelog is data next to the untrusted notice.
     expect(plan?.data).toMatchObject({
       notice: untrusted,
@@ -222,8 +222,9 @@ describe("update", () => {
         changelog,
         scan,
       },
-      note: expect.stringContaining(scanMeaning) as unknown,
+      note: `Dry run: nothing was downloaded, claimed or written. ${scanMeaning}`,
     });
+    expect(plan?.data).not.toHaveProperty("refused");
     expect(market.api.requests.slice(downloads).some((r) => /download|artifacts/.test(r.url))).toBe(
       false,
     );
