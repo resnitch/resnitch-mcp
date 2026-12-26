@@ -221,7 +221,9 @@ describe("dry runs", () => {
     expect(plan?.data).toMatchObject({
       would_update: { to: "1.1.0", changelog },
       refused: expect.stringContaining(refusal) as unknown,
-      note: expect.stringContaining("update refuses until the files under refused") as unknown,
+      note: expect.stringContaining(
+        "update refuses until the folder is restored to what was installed",
+      ) as unknown,
     });
     expect(Object.keys(plan?.data ?? {}).slice(0, 2)).toEqual(["dry_run", "refused"]);
     expect((await session?.call("update", ref))?.text).toContain(refusal);

@@ -21,7 +21,8 @@ import { about, installedFor, scanMeaning } from "./installed.ts";
 import { type Target, target } from "./target.ts";
 
 const dryRunNote = "Dry run: nothing was downloaded, claimed or written.";
-const untilRestored = " update refuses until the files under refused are restored or moved.";
+const untilRestored =
+  " update refuses until the folder is restored to what was installed, or moved away as a whole.";
 
 export function registerInstallTools(server: McpServer, api: Api, home: string, cwd: string): void {
   // One change at a time in this process; the manifest lock covers other processes.

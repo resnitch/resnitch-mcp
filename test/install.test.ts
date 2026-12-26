@@ -222,7 +222,7 @@ describe("update", () => {
         changelog,
         scan,
       },
-      note: expect.stringContaining(scanMeaning) as unknown,
+      note: `Dry run: nothing was downloaded, claimed or written. ${scanMeaning}`,
     });
     expect(plan?.data).not.toHaveProperty("refused");
     expect(market.api.requests.slice(downloads).some((r) => /download|artifacts/.test(r.url))).toBe(
