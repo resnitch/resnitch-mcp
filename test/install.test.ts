@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readManifest } from "../src/manifest.ts";
 import { untrusted } from "../src/result.ts";
+import { scanMeaning } from "../src/tools/installed.ts";
 import { connect, testToken } from "./harness.ts";
 import { Market, skillZip } from "./market.ts";
 import { zip } from "./zip-writer.ts";
@@ -221,6 +222,7 @@ describe("update", () => {
         changelog,
         scan,
       },
+      note: expect.stringContaining(scanMeaning) as unknown,
     });
     expect(market.api.requests.slice(downloads).some((r) => /download|artifacts/.test(r.url))).toBe(
       false,

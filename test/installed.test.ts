@@ -14,6 +14,7 @@ import {
   updateManifest,
 } from "../src/manifest.ts";
 import { untrusted } from "../src/result.ts";
+import { scanMeaning } from "../src/tools/installed.ts";
 import { FakeApi, fail, libraryEntry, listMeta, ok, sha } from "./fake-api.ts";
 import { connect, testToken } from "./harness.ts";
 
@@ -188,9 +189,11 @@ describe("check_updates", () => {
     ]);
     const newer = libraryEntry().latest_version;
     const scan = { result: "clean", scanned_at: "2026-12-04T01:00:00Z" };
+    // Exactly at the cap: shown whole, not marked as cut.
+    const changelog = "Faster review".padEnd(1000, ".");
     const pages = [
       [
-        libraryEntry({ latest_version: { ...newer, changelog: "Faster review", scan } }),
+        libraryEntry({ latest_version: { ...newer, changelog, scan } }),
         libraryEntry({
           id: "e-current",
           latest_version: {
@@ -244,7 +247,7 @@ describe("check_updates", () => {
           status: "update_available",
           latest: "1.1.0",
           latest_sha256: sha("b"),
-          changelog: "Faster review",
+          changelog,
           scan,
         },
         { slug: "current", status: "up_to_date" },
@@ -254,8 +257,10 @@ describe("check_updates", () => {
         { slug: "odd-scan", status: "update_available", changelog: null },
         { slug: "new-values", status: "update_available", scan: { ...scan, result: "new-value" } },
       ],
+      note: expect.stringContaining(scanMeaning) as unknown,
     });
     const updates = (result.data as { updates: object[] }).updates;
+    expect(updates[0]).not.toHaveProperty("changelog_truncated");
     expect(updates[4]).not.toHaveProperty("changelog");
     expect(updates[4]).not.toHaveProperty("scan");
     expect(updates[5]).not.toHaveProperty("scan");
