@@ -21,6 +21,7 @@ import { about, installedFor, scanMeaning } from "./installed.ts";
 import { type Target, target } from "./target.ts";
 
 const dryRunNote = "Dry run: nothing was downloaded, claimed or written.";
+const untilRestored = " update refuses until the files under refused are restored or moved.";
 
 export function registerInstallTools(server: McpServer, api: Api, home: string, cwd: string): void {
   // One change at a time in this process; the manifest lock covers other processes.
@@ -212,8 +213,10 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         };
         if (args.dry_run) {
           const to = entry.latest_version?.semver ?? null;
+          // refused first: a client that cuts a long result still shows it.
           return json({
             dry_run: true,
+            refused,
             notice: untrusted,
             would_update: {
               ...summary,
@@ -221,8 +224,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
               sha256: version.sha256,
               ...about(entry.latest_version),
             },
-            refused,
-            note: `${dryRunNote} ${scanMeaning}`,
+            note: `${dryRunNote}${refused === undefined ? "" : untilRestored} ${scanMeaning}`,
           });
         }
         const got = await fetchVersion(api, entry);
