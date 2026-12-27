@@ -117,9 +117,18 @@ describe("the bin over stdio", () => {
     });
 
     const v2 = skillZip("review", "v2");
-    market.release("alice/code-review", "1.1.0", v2);
+    const scan = { result: "clean", scanned_at: "2026-12-06T00:00:00Z" };
+    market.release("alice/code-review", "1.1.0", v2, { changelog: "Adds v2.", scan });
     expect(await call("check_updates")).toMatchObject({
-      updates: [{ status: "update_available", latest: "1.1.0", latest_sha256: sha(v2) }],
+      updates: [
+        {
+          status: "update_available",
+          latest: "1.1.0",
+          latest_sha256: sha(v2),
+          changelog: "Adds v2.",
+          scan,
+        },
+      ],
     });
     expect(await call("update", ref)).toMatchObject({
       updated: { from: "1.0.0", to: "1.1.0", sha256: sha(v2) },

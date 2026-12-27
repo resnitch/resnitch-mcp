@@ -13,6 +13,8 @@ import {
   readManifest,
   updateManifest,
 } from "../src/manifest.ts";
+import { untrusted } from "../src/result.ts";
+import { scanMeaning } from "../src/tools/installed.ts";
 import { FakeApi, fail, libraryEntry, listMeta, ok, sha } from "./fake-api.ts";
 import { connect, testToken } from "./harness.ts";
 
@@ -181,10 +183,17 @@ describe("check_updates", () => {
       record({ slug: "current", entry_id: "e-current", version_id: "v-current" }),
       record({ slug: "pending", entry_id: "e-pending" }),
       record({ slug: "gone", entry_id: "e-gone" }),
+      record({ slug: "older-api", entry_id: "e-older" }),
+      record({ slug: "odd-scan", entry_id: "e-odd" }),
+      record({ slug: "new-values", entry_id: "e-new" }),
     ]);
+    const newer = libraryEntry().latest_version;
+    const scan = { result: "clean", scanned_at: "2026-12-04T01:00:00Z" };
+    // Exactly at the cap: shown whole, not marked as cut.
+    const changelog = "Faster review".padEnd(1000, ".");
     const pages = [
       [
-        libraryEntry(),
+        libraryEntry({ latest_version: { ...newer, changelog, scan } }),
         libraryEntry({
           id: "e-current",
           latest_version: {
@@ -209,6 +218,18 @@ describe("check_updates", () => {
           latest_version: null,
           install: null,
         }),
+        // An API from before resnitch-api#272 sends neither field.
+        libraryEntry({ id: "e-older" }),
+        // A value this server cannot read is left out; null keeps the API's
+        // meaning, and a result value a newer API adds is passed on.
+        libraryEntry({
+          id: "e-odd",
+          latest_version: { ...newer, changelog: null, scan: { result: 1 } },
+        }),
+        libraryEntry({
+          id: "e-new",
+          latest_version: { ...newer, changelog: 5, scan: { ...scan, result: "new-value" } },
+        }),
       ],
     ];
     const fake = new FakeApi().on("GET", /^\/api\/v1\/library$/, (request) => {
@@ -218,6 +239,7 @@ describe("check_updates", () => {
     session = await connect(fake, { home, token: testToken });
     const result = await session.call("check_updates", { client: "claude-code" });
     expect(result.data).toMatchObject({
+      notice: untrusted,
       updates: [
         {
           slug: "outdated",
@@ -225,12 +247,24 @@ describe("check_updates", () => {
           status: "update_available",
           latest: "1.1.0",
           latest_sha256: sha("b"),
+          changelog,
+          scan,
         },
         { slug: "current", status: "up_to_date" },
         { slug: "pending", status: "no_approved_version" },
         { slug: "gone", status: "not_in_library" },
+        { slug: "older-api", status: "update_available", latest: "1.1.0" },
+        { slug: "odd-scan", status: "update_available", changelog: null },
+        { slug: "new-values", status: "update_available", scan: { ...scan, result: "new-value" } },
       ],
+      note: expect.stringContaining(scanMeaning) as unknown,
     });
+    const updates = (result.data as { updates: object[] }).updates;
+    expect(updates[0]).not.toHaveProperty("changelog_truncated");
+    expect(updates[4]).not.toHaveProperty("changelog");
+    expect(updates[4]).not.toHaveProperty("scan");
+    expect(updates[5]).not.toHaveProperty("scan");
+    expect(updates[6]).not.toHaveProperty("changelog");
     expect(fake.requests.map((request) => new URL(request.url).search)).toEqual([
       "?limit=50&offset=0",
       "?limit=50&offset=50",

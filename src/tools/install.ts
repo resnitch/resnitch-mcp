@@ -2,7 +2,7 @@ import { basename, dirname, join } from "node:path";
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { type Api, ApiError } from "../api.ts";
-import { type ClientId, clientId, clientIds, detectClient } from "../clients.ts";
+import { type ClientId, clientIds, detectClient } from "../clients.ts";
 import { changedFiles, describeChanges, placeTree, removeTree, replaceTree } from "../files.ts";
 import {
   approvedVersion,
@@ -17,31 +17,12 @@ import { readManifest, updateManifest } from "../manifest.ts";
 import { withoutLocalRemotes } from "../remotes.ts";
 import { json, untrusted } from "../result.ts";
 import { checkedHints, skillName, upstreamStep, withoutLoaderEnv } from "../skill.ts";
-import { listingRef } from "./catalog.ts";
-import { installedFor } from "./installed.ts";
+import { about, installedFor, scanMeaning } from "./installed.ts";
+import { type Target, target } from "./target.ts";
 
-const target = {
-  ...listingRef,
-  client: clientId
-    .optional()
-    .describe("The agent to install for; defaults to the one running this server"),
-  scope: z
-    .enum(["user", "project"])
-    .default("user")
-    .describe("user: every project; project: one project"),
-  project_dir: z
-    .string()
-    .optional()
-    .describe("Absolute project path for scope project; default: the server's folder"),
-  dry_run: z
-    .boolean()
-    .default(false)
-    .describe(
-      "Report what would change from the library and local files only: nothing is downloaded or written",
-    ),
-};
-type Target = z.infer<z.ZodObject<typeof target>>;
 const dryRunNote = "Dry run: nothing was downloaded, claimed or written.";
+const untilRestored =
+  " update refuses until the folder is restored to what was installed, or moved away as a whole.";
 
 export function registerInstallTools(server: McpServer, api: Api, home: string, cwd: string): void {
   // One change at a time in this process; the manifest lock covers other processes.
@@ -198,7 +179,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     {
       title: "Update an installed Resnitch listing",
       description:
-        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library and downloads nothing. Needs RESNITCH_TOKEN with library:read.",
+        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library and downloads nothing: it shows the new version's changelog and scan, and under refused the files that changed. Needs RESNITCH_TOKEN with library:read.",
       inputSchema: z.object(target),
       annotations: {
         readOnlyHint: false,
@@ -219,8 +200,10 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
           return json({ up_to_date: true, semver: old.semver, path: old.path });
         }
         const changed = await changedFiles(old.path, old.files);
-        if (changed !== null && changed.length > 0) {
-          throw new Error(describeChanges(old.path, changed));
+        const refused =
+          changed !== null && changed.length > 0 ? describeChanges(old.path, changed) : undefined;
+        if (refused !== undefined && !args.dry_run) {
+          throw new Error(refused);
         }
         const version = approvedVersion(entry);
         const summary = {
@@ -231,10 +214,18 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
         };
         if (args.dry_run) {
           const to = entry.latest_version?.semver ?? null;
+          // refused first: a client that cuts a long result still shows it.
           return json({
             dry_run: true,
-            would_update: { ...summary, to, sha256: version.sha256 },
-            note: dryRunNote,
+            refused,
+            notice: untrusted,
+            would_update: {
+              ...summary,
+              to,
+              sha256: version.sha256,
+              ...about(entry.latest_version),
+            },
+            note: `${dryRunNote}${refused === undefined ? "" : untilRestored} ${scanMeaning}`,
           });
         }
         const got = await fetchVersion(api, entry);

@@ -263,7 +263,7 @@ async function same(file: string, want: WrittenFiles[string]): Promise<boolean> 
 export function describeChanges(path: string, changed: string[]): string {
   const shown = changed.slice(0, 10).map(quoteName).join(", ");
   const more = changed.length > 10 ? ` and ${String(changed.length - 10)} more` : "";
-  return `These files in ${path} changed since they were installed: ${shown}${more}. Nothing was changed. Ask the user to restore or move them first.`;
+  return `These files in ${path} changed since they were installed: ${shown}${more}. Nothing was changed. Ask the user to restore the folder to what was installed, or to move the whole folder away, first.`;
 }
 
 async function lstatOrNull(path: string) {
