@@ -171,8 +171,14 @@ describe("createStore", () => {
     expect(["a in,a out,b in,b out", "b in,b out,a in,a out"]).toContain(order.join());
     const lock = fileOf(join(home, ".resnitch", "credentials"), origin, "lock");
     await mkdir(lock);
-    const old = new Date(Date.now() - 60_000);
+    // A refresh can take 70 seconds: two keychain calls of 15 and two requests of 20.
+    const slow = new Date(Date.now() - 75_000);
+    await utimes(lock, slow, slow);
+    const waiting = store.withLock(origin, () => Promise.resolve("taken"));
+    const early = new Promise((resolve) => setTimeout(resolve, 150, "still held"));
+    expect(await Promise.race([waiting, early])).toBe("still held");
+    const old = new Date(Date.now() - 100_000);
     await utimes(lock, old, old);
-    expect(await store.withLock(origin, () => Promise.resolve("taken"))).toBe("taken");
+    expect(await waiting).toBe("taken");
   });
 });

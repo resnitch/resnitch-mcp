@@ -25,8 +25,9 @@ export type StoreOptions = {
 export type Store = ReturnType<typeof createStore>;
 
 const lockWaitMs = 30_000;
-// Longer than a refresh can take (one request, 20 seconds at most).
-const staleLockMs = 30_000;
+// Longer than a refresh can take: two keychain calls of 15 seconds (vault.ts)
+// and two requests of 20 (oauth.ts).
+const staleLockMs = 90_000;
 
 export function createStore(options: StoreOptions) {
   const dir = join(options.home, ".resnitch", "credentials");
@@ -90,8 +91,8 @@ export function createStore(options: StoreOptions) {
 
     /**
      * Runs fn while no other process of this user holds the origin's lock.
-     * A refresh token used twice from two processes revokes the grant, so
-     * every refresh reads and writes the store under it.
+     * A replaced refresh token revokes the grant, so every refresh reads and
+     * writes the store under it.
      */
     async withLock<T>(origin: string, fn: () => Promise<T>): Promise<T> {
       const lock = fileOf(dir, origin, "lock");
@@ -107,7 +108,7 @@ export function createStore(options: StoreOptions) {
           }
         }
         // ponytail: a lock older than any refresh is taken as left by a
-        // crash; a lock held over 30 seconds by a live process would be
+        // crash; a lock held over 90 seconds by a live process would be
         // broken too, which a refresh never takes.
         const since = await stat(lock).then(
           (s) => Date.now() - s.mtimeMs,

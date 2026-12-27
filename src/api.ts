@@ -1,5 +1,6 @@
 import * as z from "zod";
 import pkg from "../package.json" with { type: "json" };
+import { bearer, type Token } from "./auth/login.ts";
 import { fetchArtifact } from "./download.ts";
 import { readCapped } from "./http.ts";
 
@@ -134,8 +135,7 @@ export class ApiError extends Error {
 
 export type ApiOptions = {
   apiUrl: string;
-  /** A personal access token, or the stored sign-in's (see auth/login.ts). */
-  token: string | undefined | (() => Promise<string | undefined>);
+  token: Token;
   fetch?: typeof globalThis.fetch;
 };
 
@@ -244,16 +244,6 @@ export function createApi(options: ApiOptions) {
 }
 
 export type Api = ReturnType<typeof createApi>;
-
-async function bearer(token: ApiOptions["token"]): Promise<string> {
-  const value = typeof token === "function" ? await token() : token;
-  if (value === undefined) {
-    throw new Error(
-      "This needs you to sign in to Resnitch: run `npx @resnitch/mcp login`, or set RESNITCH_TOKEN in the MCP server's configuration",
-    );
-  }
-  return value;
-}
 
 function parseJson(raw: Buffer): unknown {
   try {

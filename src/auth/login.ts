@@ -149,25 +149,28 @@ export async function logout(deps: AuthDeps): Promise<void> {
     ((line: string) => {
       console.error(line);
     });
-  const saved = await deps.store.load(deps.apiUrl);
-  if (!saved) {
-    log(`Not signed in to ${deps.apiUrl}.`);
-    return;
-  }
-  let failure: unknown;
-  try {
-    const meta = await discover(fetch, deps.apiUrl);
-    await revoke(fetch, meta, { clientId: saved.clientId, token: saved.refreshToken });
-  } catch (error) {
-    failure = error;
-  }
-  await deps.store.clear(deps.apiUrl);
-  if (failure !== undefined) {
-    throw new Error(
-      `Signed out here, but ${deps.apiUrl} did not revoke the sign-in (${(failure as Error).message}). Remove it under connected apps in the Resnitch app.`,
-    );
-  }
-  log(`Signed out of ${deps.apiUrl}.`);
+  // Under the lock, so a refresh in a running server cannot save the sign-in again.
+  await deps.store.withLock(deps.apiUrl, async () => {
+    const saved = await deps.store.load(deps.apiUrl);
+    if (!saved) {
+      log(`Not signed in to ${deps.apiUrl}.`);
+      return;
+    }
+    let failure: unknown;
+    try {
+      const meta = await discover(fetch, deps.apiUrl);
+      await revoke(fetch, meta, { clientId: saved.clientId, token: saved.refreshToken });
+    } catch (error) {
+      failure = error;
+    }
+    await deps.store.clear(deps.apiUrl);
+    if (failure !== undefined) {
+      throw new Error(
+        `Signed out here, but ${deps.apiUrl} did not revoke the sign-in (${(failure as Error).message}). Remove it under connected apps in the Resnitch app.`,
+      );
+    }
+    log(`Signed out of ${deps.apiUrl}.`);
+  });
 }
 
 const signInAgain = "Run `npx @resnitch/mcp login` to sign in again.";
@@ -175,13 +178,13 @@ const signInAgain = "Run `npx @resnitch/mcp login` to sign in again.";
 /**
  * The access token of the stored sign-in, refreshed when it is about to
  * expire; undefined when nobody signed in. Refreshes take the store's lock
- * and read the newest refresh token, since the API rotates them and revokes
- * the grant when a replaced one comes back.
+ * and read the newest refresh token, since the API rotates them: the one used
+ * last works again for 2 minutes (a lost answer is retried by the next call),
+ * and an older one revokes the grant.
  */
 export function storedToken(deps: AuthDeps): () => Promise<string | undefined> {
   const fetch = deps.fetch ?? globalThis.fetch;
   const fresh = (c: Credentials) => c.expiresAt - earlyMs > Date.now();
-  let cached: Credentials | undefined;
   let pending: Promise<string | undefined> | undefined;
 
   async function renew(): Promise<string | undefined> {
@@ -200,14 +203,17 @@ export function storedToken(deps: AuthDeps): () => Promise<string | undefined> {
         }
         await deps.store.save(deps.apiUrl, saved);
       }
-      cached = saved;
       return saved?.accessToken;
     });
   }
 
-  return () => {
-    if (cached && fresh(cached)) {
-      return Promise.resolve(cached.accessToken);
+  // ponytail: reads the keychain for every API call, so a login or logout in
+  // another terminal, which ends the old tokens at once, counts here too. If
+  // starting its tool that often is too slow, cache and drop the cache on a 401.
+  return async () => {
+    const saved = await deps.store.load(deps.apiUrl);
+    if (!saved || fresh(saved)) {
+      return saved?.accessToken;
     }
     pending ??= renew().finally(() => {
       pending = undefined;
@@ -217,9 +223,19 @@ export function storedToken(deps: AuthDeps): () => Promise<string | undefined> {
 }
 
 /** RESNITCH_TOKEN when it is set, for scripts and CI; else the stored sign-in. */
-export function apiToken(
-  token: string | undefined,
-  deps: AuthDeps,
-): string | (() => Promise<string | undefined>) {
+export function apiToken(token: string | undefined, deps: AuthDeps): Token {
   return token ?? storedToken(deps);
+}
+
+/** What the API client sends: a personal access token, or the stored sign-in's. */
+export type Token = string | undefined | (() => Promise<string | undefined>);
+
+export async function bearer(token: Token): Promise<string> {
+  const value = typeof token === "function" ? await token() : token;
+  if (value === undefined) {
+    throw new Error(
+      "This needs you to sign in to Resnitch: run `npx @resnitch/mcp login`, or set RESNITCH_TOKEN in the MCP server's configuration",
+    );
+  }
+  return value;
 }

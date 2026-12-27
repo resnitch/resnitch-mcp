@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
+import { Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +56,11 @@ function setup() {
 describe("login", () => {
   it("signs in with the client metadata document, PKCE, state and the API as resource", async () => {
     const t = setup();
+    const listen = vi.spyOn(Server.prototype, "listen");
     await login(t.deps);
+    // A port the system picks, which no other machine can reach.
+    expect(listen.mock.calls[0]?.slice(0, 2)).toEqual([0, "127.0.0.1"]);
+    listen.mockRestore();
     const q = new URL(t.opened[0] ?? "").searchParams;
     expect(Object.fromEntries(q)).toMatchObject({
       response_type: "code",
@@ -206,6 +211,18 @@ describe("storedToken", () => {
     expect(t.auth.revokedGrants.size).toBe(0);
   });
 
+  it("uses a new sign-in at once in a server that already runs, and none after logout", async () => {
+    const t = setup();
+    await login(t.deps);
+    const running = storedToken(t.deps);
+    expect(t.auth.live((await running()) ?? "")).toBe(true);
+    // Another terminal signs in again, which revokes the tokens the server used.
+    await login(t.deps);
+    expect(t.auth.live((await running()) ?? "")).toBe(true);
+    await logout(t.deps);
+    expect(await running()).toBeUndefined();
+  });
+
   it("asks to sign in again when the grant has ended", async () => {
     const t = setup();
     await login(t.deps);
@@ -243,6 +260,18 @@ describe("logout", () => {
     expect(t.lines.at(-1)).toBe("Signed out of https://api.test.");
     await logout(t.deps);
     expect(t.lines.at(-1)).toBe("Not signed in to https://api.test.");
+  });
+
+  it("waits for a refresh in another process, so that one cannot save the sign-in again", async () => {
+    const t = setup();
+    await login(t.deps);
+    const refreshing = t.store.withLock(t.auth.origin, async () => {
+      const saved = await t.store.load(t.auth.origin);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await t.store.save(t.auth.origin, saved ?? expect.fail("not signed in"));
+    });
+    await Promise.all([refreshing, logout(t.deps)]);
+    expect(await t.store.load(t.auth.origin)).toBeUndefined();
   });
 
   it("forgets the sign-in even when the API cannot revoke it", async () => {

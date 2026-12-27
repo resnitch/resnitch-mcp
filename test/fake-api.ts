@@ -126,7 +126,8 @@ const grantError = () => oauthJson({ error: "invalid_grant", error_description: 
 /**
  * A fake of the API's OAuth server (resnitch-api#261) on a FakeApi, with one
  * user who approves every request. Refresh tokens rotate, and a used one
- * presented again revokes its grant, as the API does.
+ * presented again revokes its grant. The API first lets the one used last
+ * refresh again for 2 minutes; without that, a test sees every reuse.
  */
 export class FakeAuth {
   readonly origin: string;
