@@ -111,7 +111,7 @@ if [ -n "$pr" ]; then
   issue_link() {
     # gh names Dependabot app/dependabot; the workflow sees dependabot[bot].
     if [ "$author" = app/dependabot ] || [ "${branch#release-please--}" != "$branch" ]; then echo "bot PR, skipped"; return 0; fi
-    printf '%s' "$body" | grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?) #[0-9]+' ||
+    grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?) #[0-9]+' <<<"$body" ||
       { echo "Add 'Closes #<issue>' or 'Refs #<issue>' to the PR description."; return 1; }
   }
   run pr-title pr_title
