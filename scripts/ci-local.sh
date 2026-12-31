@@ -54,7 +54,7 @@ fi
 git fetch --quiet origin "$base_ref" || echo "ci-local: could not fetch origin/$base_ref, using the local copy" >&2
 base=$(git merge-base "origin/$base_ref" HEAD) || die "no common history with origin/$base_ref"
 
-logs=$(mktemp -d "${TMPDIR:-/tmp}/ci-local.XXXXXX")
+logs=$(mktemp -d "${TMPDIR:-/tmp}/ci-local.XXXXXX") || die "cannot create a log folder in ${TMPDIR:-/tmp}"
 finished=false
 status() { # state, description; gh reads its own token, nothing here prints it
   gh api --silent "repos/{owner}/{repo}/statuses/$head" -f state="$1" -f context=local-ci -f description="$2" ||
