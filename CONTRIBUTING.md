@@ -35,4 +35,4 @@ It runs the checks of `.github/workflows/ci.yml` and `pr.yml` on your machine: s
 
 `--post-status` posts a `local-ci` commit status (success or failure, with a one-line summary) on the PR's head commit. The script refuses to post when the checkout is not that commit or has uncommitted changes. It exits non-zero only when a check fails, and it warns when your Node.js major differs from `.node-version`.
 
-For a semgrep finding the script prints only the rule, the file and the line number, because the line itself can hold a secret. It needs Node.js, pnpm, git 2.35 or later, jq, semgrep (CI uses 1.189.0), trufflehog, and an authenticated `gh`.
+For a semgrep finding the script prints only the rule, the file and the line number, because the line itself can hold a secret. It needs Node.js, pnpm, git 2.36 or later, jq, semgrep (CI uses 1.189.0), trufflehog, and an authenticated `gh`.

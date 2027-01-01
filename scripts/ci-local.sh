@@ -83,7 +83,7 @@ run() { # name, command...: runs one check, logs its output, prints the tail on 
 # --- CI, job check ----------------------------------------------------------
 semgrep_scan() { # prints where a finding is, not the line itself: it can hold a secret, and the log is kept
   semgrep scan --config p/default --error --metrics off --json 2>/dev/null |
-    jq -r '(.results[] | "\(.check_id) in \(.path):\(.start.line)"), (.errors[] | "\(.level) while scanning \(.path // "")")'
+    jq -r '((.results[] | "\(.check_id) in \(.path):\(.start.line)"), (.errors[] | "\(.level) while scanning \(.path // "")")) | gsub("[[:cntrl:]]"; " ")'
   local rc="${PIPESTATUS[*]}"
   case "$rc" in
     "0 0") return 0 ;;
