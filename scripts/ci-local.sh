@@ -87,8 +87,8 @@ semgrep_scan() { # prints where a finding is, not the line itself: it can hold a
   local rc="${PIPESTATUS[*]}"
   case "$rc" in
     "0 0") return 0 ;;
-    "1 0") echo "semgrep found the problems above. Run semgrep scan --config p/default for the details." ;;
-    *) echo "semgrep did not finish (semgrep and jq exit codes: $rc). Run semgrep scan --config p/default to see why." ;;
+    "1 0") echo "semgrep found the problems above. For the details, which can include a secret, run semgrep scan --config p/default --metrics off." ;;
+    *) echo "semgrep did not finish (semgrep and jq exit codes: $rc). To see why, run semgrep scan --config p/default --metrics off." ;;
   esac
   return 1
 }

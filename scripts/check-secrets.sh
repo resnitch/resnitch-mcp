@@ -12,8 +12,9 @@ set -o pipefail
 [ $# -eq 2 ] || { echo "usage: scripts/check-secrets.sh <base> <head>" >&2; exit 2; }
 fail() { printf '%s\n' "$@"; exit 1; }
 command -v jq >/dev/null || fail "jq is not installed."
-# A local git replace could turn a merge into a normal commit and hide it from the scan.
-export GIT_NO_REPLACE_OBJECTS=1
+# A local git replace or an old grafts file could turn a merge into a normal commit and hide it
+# from the scan. git prints a hint when the grafts file exists, so this one does not.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/nonexistent/grafts
 cd "$(git rev-parse --show-toplevel)" || exit 1
 head=$(git rev-parse --verify --quiet "$2^{commit}") || fail "There is no commit $2 in this clone."
 base=$(git merge-base "$1" "$head") || fail "git cannot compare $2 with $1 in this clone." \
@@ -55,18 +56,18 @@ errors() { # what went wrong, from trufflehog's log, or its end when it names no
 
 # The output keeps control characters out of file names: a line that starts with :: is a command
 # to GitHub. --no-verification keeps found credentials from being sent to the services they belong to.
-scan() { # where (for findings without a file), trufflehog arguments...
-  local where=$1 rc chunks; shift
+scan() { # where (for findings without a file), fewest chunks, trufflehog arguments...
+  local where=$1 least=$2 rc chunks; shift 2
   trufflehog "$@" --no-update --no-verification --fail --json 2>"$log" |
     jq -r --arg where "$where" '.DetectorName + " in " + (.SourceMetadata.Data.Git? |
       if . then "\(.file // "the commit message"):\(.line) (commit \(.commit[0:12]))" else $where end) |
       gsub("[[:cntrl:]]"; " ")'
   rc=${PIPESTATUS[0]}
   if [ "$rc" -eq 183 ]; then echo "trufflehog found secrets."; return 1; fi
-  # trufflehog also exits with 0 when it could not read the commits.
+  # trufflehog also exits with 0 when it could not read the commits, or only some of them.
   chunks=$(sed -n 's/.*"msg":"finished scanning","chunks":\([0-9]*\).*/\1/p' "$log" | tail -n 1)
-  if [ "$rc" -ne 0 ] || grep -q '"level":"error"' "$log" || [ "${chunks:-0}" -eq 0 ]; then
-    echo "The scan of $where may not be complete (trufflehog exit code $rc, chunks: ${chunks:-none}):"
+  if [ "$rc" -ne 0 ] || grep -q '"level":"error"' "$log" || [ "${chunks:-0}" -lt "$least" ]; then
+    echo "The scan of $where may not be complete (trufflehog exit code $rc, chunks: ${chunks:-none}, expected at least $least):"
     errors
     echo "If commits are missing here, use a full clone. Otherwise run it again."
     return 1
@@ -74,7 +75,9 @@ scan() { # where (for findings without a file), trufflehog arguments...
   echo "$where: $chunks chunks, no secrets."
 }
 
-scan "the branch" git "file://$repo" --since-commit "$base" --branch "$head" || exit 1
+# Every commit gives at least one chunk, its message, so fewer chunks mean that commits are missing.
+count=$(wc -l <<<"$commits")
+scan "the branch" "$((count))" git "file://$repo" --since-commit "$base" --branch "$head" || exit 1
 
 # trufflehog skips what only a merge commit adds, such as a conflict resolved by hand.
 # The options keep git settings and .gitattributes from hiding lines. A NUL byte would make
@@ -85,5 +88,5 @@ for commit in $merges; do
     LC_ALL=C tr -d '\0' | LC_ALL=C sed -n 's/^+//p') && [ ! -s "$log" ] ||
     fail "git cannot show merge $commit:" "$(cat "$log")"
   [ -n "$change" ] || continue
-  scan "merge commit $commit" stdin <<<"$change" || exit 1
+  scan "merge commit $commit" 1 stdin <<<"$change" || exit 1
 done
