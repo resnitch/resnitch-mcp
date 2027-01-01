@@ -81,7 +81,18 @@ run() { # name, command...: runs one check, logs its output, prints the tail on 
 }
 
 # --- CI, job check ----------------------------------------------------------
-run semgrep semgrep scan --config p/default --error --metrics off
+semgrep_scan() { # prints where a finding is, not the line itself: it can hold a secret, and the log is kept
+  semgrep scan --config p/default --error --metrics off --json 2>/dev/null |
+    jq -r '(.results[] | "\(.check_id) in \(.path):\(.start.line)"), (.errors[] | "\(.level) while scanning \(.path // "")")'
+  local rc="${PIPESTATUS[*]}"
+  case "$rc" in
+    "0 0") return 0 ;;
+    "1 0") echo "semgrep found the problems above. Run semgrep scan --config p/default for the details." ;;
+    *) echo "semgrep did not finish (semgrep and jq exit codes: $rc). Run semgrep scan --config p/default to see why." ;;
+  esac
+  return 1
+}
+run semgrep semgrep_scan
 run install pnpm install --frozen-lockfile
 run shrinkwrap scripts/shrinkwrap.sh --check
 run lint pnpm lint
@@ -90,16 +101,7 @@ run test pnpm test
 run build pnpm build
 run audit pnpm audit --audit-level high
 
-secrets() { # the commits on this branch, as CI scans the PR's commits; prints no secret values
-  if [ "$base" = "$head" ]; then echo "no commits to scan"; return 0; fi
-  trufflehog git "file://$PWD" --since-commit "$base" --branch "$head" \
-    --no-update --no-verification --fail --json 2>/dev/null |
-    jq -r '"\(.DetectorName) in \(.SourceMetadata.Data.Git.file):\(.SourceMetadata.Data.Git.line) (commit \(.SourceMetadata.Data.Git.commit[0:12]))"'
-  local rc=${PIPESTATUS[0]}
-  [ "$rc" -eq 0 ] || echo "trufflehog exit code $rc (183 means it found secrets)"
-  return "$rc"
-}
-run secrets secrets
+run secrets scripts/check-secrets.sh "$base" "$head"
 
 # --- PR checks ----------------------------------------------------------------
 if [ -n "$pr" ]; then
