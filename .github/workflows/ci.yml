@@ -92,7 +92,7 @@ jobs:
       # found credentials from being sent to the services they belong to.
       - name: Secrets (trufflehog)
         if: ${{ !cancelled() }}
-        uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821 # v3.100.2
+        uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47 # v3.101.0
         with:
           extra_args: --no-verification
           # The image tag. Without it the action runs :latest. Dependabot bumps the
