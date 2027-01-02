@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { createApi } from "../src/api.ts";
+import type { Vault } from "../src/auth/vault.ts";
 import { createServer, type Deps } from "../src/server.ts";
 import type { FakeApi } from "./fake-api.ts";
 
@@ -40,4 +41,27 @@ export async function connect(
     },
     close: () => client.close(),
   };
+}
+
+/** A keychain in memory, counting reads. */
+export function memoryVault(): Vault & { items: Map<string, string>; reads: number } {
+  const items = new Map<string, string>();
+  const vault = {
+    name: "a test vault",
+    items,
+    reads: 0,
+    get: (account: string) => {
+      vault.reads++;
+      return Promise.resolve(items.get(account));
+    },
+    set: (account: string, secret: string) => {
+      items.set(account, secret);
+      return Promise.resolve();
+    },
+    delete: (account: string) => {
+      items.delete(account);
+      return Promise.resolve();
+    },
+  };
+  return vault;
 }

@@ -58,7 +58,7 @@ export function registerInstalledTools(server: McpServer, api: Api, home: string
     {
       title: "Check installed Resnitch items for updates",
       description:
-        "Compare installed items with the newest approved version in the user's library. Reports updates with the new version's changelog, written by the seller, and its scan result; installs nothing. Needs RESNITCH_TOKEN with library:read.",
+        "Compare installed items with the newest approved version in the user's library. Reports updates with the new version's changelog, written by the seller, and its scan result; installs nothing. Needs a sign-in (`npx @resnitch/mcp login`) or RESNITCH_TOKEN with library:read.",
       inputSchema: clientInput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

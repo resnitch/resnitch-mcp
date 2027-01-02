@@ -58,7 +58,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     {
       title: "Install a Resnitch listing",
       description:
-        "Install a listing for the user. Free listings are added to the library first. Skills are downloaded, checked against their sha256 and unpacked into the agent's skills folder; curated listings return their checked upstream source and install facts without downloading anything. A dry run answers from the library and downloads nothing. Needs RESNITCH_TOKEN with library:read (and library:write to add free listings).",
+        "Install a listing for the user. Free listings are added to the library first. Skills are downloaded, checked against their sha256 and unpacked into the agent's skills folder; curated listings return their checked upstream source and install facts without downloading anything. A dry run answers from the library and downloads nothing. Needs a sign-in (`npx @resnitch/mcp login`) or RESNITCH_TOKEN with library:read (and library:write to add free listings).",
       inputSchema: z.object(target),
       annotations: {
         readOnlyHint: false,
@@ -179,7 +179,7 @@ export function registerInstallTools(server: McpServer, api: Api, home: string, 
     {
       title: "Update an installed Resnitch listing",
       description:
-        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library and downloads nothing: it shows the new version's changelog and scan, and under refused the files that changed. Needs RESNITCH_TOKEN with library:read.",
+        "Replace an installed skill with the newest approved version, after the user confirmed it (see check_updates). Refuses when files in the folder changed since they were installed, also while the download runs. A dry run answers from the library and downloads nothing: it shows the new version's changelog and scan, and under refused the files that changed. Needs a sign-in (`npx @resnitch/mcp login`) or RESNITCH_TOKEN with library:read.",
       inputSchema: z.object(target),
       annotations: {
         readOnlyHint: false,

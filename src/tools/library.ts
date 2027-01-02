@@ -11,7 +11,7 @@ export function registerLibraryTools(server: McpServer, api: Api): void {
     {
       title: "List my Resnitch library",
       description:
-        "List the listings in the user's library (claimed or bought), with the newest approved version of each. Needs RESNITCH_TOKEN with library:read.",
+        "List the listings in the user's library (claimed or bought), with the newest approved version of each. Needs a sign-in (`npx @resnitch/mcp login`) or RESNITCH_TOKEN with library:read.",
       inputSchema: z.object({
         q: z.string().max(200).optional().describe("Words to search titles and summaries for"),
         type: listingType.optional(),
@@ -38,7 +38,7 @@ export function registerLibraryTools(server: McpServer, api: Api): void {
     {
       title: "Add a free Resnitch listing to my library",
       description:
-        "Add a free listing to the user's library without installing it. Claiming a listing already in the library changes nothing. Paid listings cannot be bought here. Needs RESNITCH_TOKEN with library:write.",
+        "Add a free listing to the user's library without installing it. Claiming a listing already in the library changes nothing. Paid listings cannot be bought here. Needs a sign-in (`npx @resnitch/mcp login`) or RESNITCH_TOKEN with library:write.",
       inputSchema: z.object(listingRef),
       annotations: {
         readOnlyHint: false,
