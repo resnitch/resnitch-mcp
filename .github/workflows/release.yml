@@ -1,9 +1,10 @@
 name: Release
 
 # Each push to main makes release-please open or update the release PR. Merging
-# that PR tags the release, and the publish job puts the tag on npm with
-# trusted publishing (OIDC), so no npm token is stored anywhere. Setup and the
-# release steps are in docs/RELEASING.md.
+# that PR tags the release. The build job tests and packs the tagged commit, and
+# the publish job puts that tarball on npm with trusted publishing (OIDC), so no
+# npm token is stored anywhere. Setup and the release steps are in
+# docs/RELEASING.md.
 on:
   push:
     branches: [main]
@@ -30,17 +31,22 @@ jobs:
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
 
-  publish:
+  # Everything that runs the project's code or its dev dependencies (install,
+  # tests, the prepack build) runs here, in a job that cannot request the OIDC
+  # token. It can still change what goes into the tarball, which publish then
+  # ships, so publish checks the tarball's npm settings, and the npm reviewer
+  # should look at the tarball before approving.
+  build:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
-    # Trusted publishing works only on GitHub-hosted runners.
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The environment npm's trusted publisher names, so publishes can require approval.
-    environment: npm
     permissions:
       contents: read
-      id-token: write # the OIDC token npm exchanges for a one-time publish token
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      node-version: ${{ steps.pack.outputs.node-version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,12 +56,9 @@ jobs:
           persist-credentials: false
       # No dependency cache in a release job: a poisoned cache would ship.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # Every Node.js 26 release ships npm 11.12 or later; trusted publishing
-      # needs npm 11.5.1 and Node.js 22.14.0.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -63,7 +66,77 @@ jobs:
         run: scripts/shrinkwrap.sh --check
       - name: Test
         run: pnpm test
-      # Trusted publishing adds provenance by itself; --provenance makes npm fail
-      # rather than publish without it.
+      # npm pack runs the prepack build. Its output is shown only when it
+      # fails, so stdout holds just the JSON with the tarball's name.
+      - name: Pack
+        id: pack
+        run: |
+          mkdir "$RUNNER_TEMP/tarball"
+          json=$(npm pack --json --foreground-scripts=false --pack-destination "$RUNNER_TEMP/tarball")
+          tarball=$(jq -r '.[0].filename' <<<"$json")
+          sum=$(sha256sum "$RUNNER_TEMP/tarball/$tarball")
+          {
+            echo "tarball=$tarball"
+            echo "sha256=${sum%% *}"
+            echo "node-version=$(cat .node-version)"
+          } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/tarball
+          if-no-files-found: error
+          # GitHub allows re-runs for 30 days, so a re-run of publish finds it.
+          retention-days: 30
+
+  # Holds the OIDC token, so it runs only first-party actions and npm: no
+  # checkout, no install, no repository scripts.
+  publish:
+    needs: build
+    # Trusted publishing works only on GitHub-hosted runners.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The environment npm's trusted publisher names, so publishes can require approval.
+    environment: npm
+    permissions:
+      id-token: write # the OIDC token npm exchanges for a one-time publish token
+    steps:
+      # Every Node.js 26 release ships npm 11.12 or later; trusted publishing
+      # needs npm 11.5.1 and Node.js 22.14.0.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ needs.build.outputs.node-version }}
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tarball
+      - name: Tarball matches the build
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: sha256sum --check --strict <<<"$SHA256  $TARBALL"
+      # npm applies publishConfig from the package.json it publishes to its own
+      # settings, also to the token exchange, so a tarball that build changed
+      # could send the OIDC token to another registry or through a proxy. tar
+      # and npm can read one tarball differently (npm cleans up names such as
+      # package//package.json), so the tarball is unpacked once here, and npm
+      # publishes the package.json that is checked. The folder must hold only
+      # package/, with no links in it, and stays apart from the working folder,
+      # whose .npmrc npm would read.
+      - name: Unpack the tarball and check its npm settings
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball }}
+        shell: bash
+        run: |
+          mkdir unpacked
+          tar -xzf "$TARBALL" -C unpacked
+          [ "$(ls -A unpacked)" = package ]
+          [ -z "$(find unpacked -type l)" ]
+          jq -e '.name == "@resnitch/mcp" and .publishConfig == {"access": "public"}' unpacked/package/package.json
+      # A folder would run its lifecycle scripts; --ignore-scripts stops them.
+      # npm packs the folder again with the same files, so the published file
+      # can have another SHA-256 than the tarball artifact. Trusted publishing
+      # adds provenance by itself; --provenance makes npm fail rather than
+      # publish without it.
       - name: Publish
-        run: npm publish --provenance --access public
+        run: npm publish ./unpacked/package --provenance --access public --ignore-scripts
