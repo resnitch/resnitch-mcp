@@ -53,10 +53,13 @@ jobs:
       # image: update the tag and digest by hand.
       - name: Static analysis (semgrep)
         if: steps.changes.outputs.code == 'true'
+        # Prints where a finding is, not the line itself: it can hold a secret.
+        shell: bash
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
-            semgrep scan --config p/default --error --metrics off
+            semgrep scan --config p/default --error --metrics off --json |
+            jq -r '((.results[] | "\(.check_id) in \(.path):\(.start.line)"), (.errors[] | "\(.level) while scanning \(.path // "")")) | gsub("[[:cntrl:]]"; " ")'
       # Installs the pnpm version pinned in package.json and caches its store,
       # keyed by the lockfile.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -88,13 +91,13 @@ jobs:
       - name: Audit
         if: ${{ !cancelled() && steps.changes.outputs.code == 'true' }}
         run: pnpm audit --audit-level high
-      # Scans the commits of the push or pull request. --no-verification keeps
-      # found credentials from being sent to the services they belong to.
+      # Scans the commits of the push or pull request, and fails when the scan is not
+      # complete. HEAD^1 is the base and HEAD^2 the head of a pull request. Dependabot
+      # does not bump this image: update the tag and digest by hand.
       - name: Secrets (trufflehog)
         if: ${{ !cancelled() }}
-        uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821 # v3.100.2
-        with:
-          extra_args: --no-verification
-          # The image tag. Without it the action runs :latest. Dependabot bumps the
-          # SHA above but not this line: keep the two on the same release.
-          version: 3.100.2
+        env:
+          TRUFFLEHOG_IMAGE: ghcr.io/trufflesecurity/trufflehog:3.100.2@sha256:95a65156437eb1a8c5504806f2cea2052a2d0ca08d105a44eae22017fe979332
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && 'HEAD^2' || github.sha }}
+        run: scripts/check-secrets.sh "$BASE" "$HEAD"
