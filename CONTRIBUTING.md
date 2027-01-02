@@ -31,8 +31,10 @@ git switch <branch> && git pull
 scripts/ci-local.sh --post-status <pr-number>
 ```
 
-It runs the checks of `.github/workflows/ci.yml` and `pr.yml` on your machine: semgrep, `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm audit --audit-level high`, trufflehog with `--no-verification` on the branch's commits, and the PR title and issue-link rules, read with `gh pr view`.
+It runs the checks of `.github/workflows/ci.yml` and `pr.yml` on your machine: semgrep, `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm audit --audit-level high`, `scripts/check-secrets.sh` (trufflehog with `--no-verification` on the branch's commits and on what its merge commits add by themselves, but not inside a compressed file that only a merge adds), and the PR title and issue-link rules, read with `gh pr view`.
+
+trufflehog skips a line with the comment `trufflehog:ignore`, so check every use of it in a review. semgrep passes when it cannot parse a file or a scan of a file times out, and the script shows that only when the check fails.
 
 `--post-status` posts a `local-ci` commit status (success or failure, with a one-line summary) on the PR's head commit. The script refuses to post when the checkout is not that commit or has uncommitted changes. It exits non-zero only when a check fails, and it warns when your Node.js major differs from `.node-version`.
 
-It needs Node.js, pnpm, git, jq, semgrep (CI uses 1.189.0), trufflehog, and an authenticated `gh`.
+For a semgrep finding the script prints only the rule, the file and the line number, because the line itself can hold a secret. It needs Node.js, pnpm, git 2.36 or later, jq, semgrep (CI uses 1.189.0), trufflehog, and an authenticated `gh`.
